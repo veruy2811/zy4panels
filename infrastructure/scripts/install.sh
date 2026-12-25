@@ -71,8 +71,18 @@ if [[ ! -f "$INSTALL_DIR/.env" ]]; then
   set_secret AGENT_BACKUP_ROOT "$DATA_DIR/backups"
   chmod 600 "$INSTALL_DIR/.env"
 else
-  echo "Existing .env found; preserving it."
+  echo "Existing .env found; preserving configured values."
 fi
+ensure_default() {
+  local key="$1" value="$2"
+  if ! grep -qE "^(${key})=" "$INSTALL_DIR/.env"; then
+    printf '%s=%s\\n' "$key" "$value" >> "$INSTALL_DIR/.env"
+  fi
+}
+ensure_default NODE_AGENT_URL "http://node-agent:8080"
+ensure_default AGENT_NODE_ID "node-primary-01"
+ensure_default AGENT_DATA_ROOT "$DATA_DIR/volumes"
+ensure_default AGENT_BACKUP_ROOT "$DATA_DIR/backups"
 chmod 600 "$INSTALL_DIR/.env"
 
 echo "[5/7] Validating Compose configuration..."
