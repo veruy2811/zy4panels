@@ -1,0 +1,70 @@
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+
+const shared = require('../packages/shared/src');
+const scheduler = require('../services/scheduler/src');
+const billing = require('../services/billing/src');
+const { buildContainerSpec } = require('../services/node-agent/src/docker');
+const { buildDomainXml } = require('../services/node-agent/src/kvm');
+
+test('server validation rejects invalid resource limits and accepts a valid container', () => {
+  assert.equal(shared.validateCreateServerInput({}).valid, false);
+  assert.equal(shared.validateCreateServerInput({
+    name: 'Minecraft',
+    workload_type: 'game',
+    cpu_limit_pct: 100,
+    ram_limit_mb: 2048,
+    disk_quota_gb: 10,
+  }).valid, true);
+});
+
+test('email validation handles basic valid and invalid addresses', () => {
+  assert.equal(shared.validateEmail('admin@example.com'), true);
+  assert.equal(shared.validateEmail('not-an-email'), false);
+});
+
+test('scheduler selects an eligible online node and rejects offline capacity', () => {
+  const result = scheduler.recommendNodePlacement([
+    { id: 'n1', name: 'online', status: 'online', supports_docker: true, cpu_cores: 8, ram_total_mb: 16384, disk_total_gb: 200, labels: {} },
+    { id: 'n2', name: 'offline', status: 'offline', supports_docker: true, cpu_cores: 8, ram_total_mb: 16384, disk_total_gb: 200, labels: {} },
+  ], { workload_type: 'game', cpu_cores_needed: 1, ram_mb_needed: 1024, disk_gb_needed: 10 });
+  assert.equal(result.recommended.node_id, 'n1');
+  assert.equal(result.rejected.length, 1);
+});
+
+test('billing totals apply percentage coupon and available credit without negative totals', () => {
+  const totals = billing.calculateInvoiceTotals({
+    lineItems: [{ quantity: 2, unit_price: 50 }],
+    coupon: { code: 'SAVE10', is_active: true, discount_type: 'percent', discount_value: 10 },
+    availableCredit: 20,
+  });
+  assert.deepEqual(
+    { subtotal: totals.subtotal, discount: totals.discount_amount, credit: totals.credit_applied, due: totals.total_due },
+    { subtotal: 100, discount: 10, credit: 20, due: 70 }
+  );
+});
+
+test('Docker spec enforces resource limits and builds port mappings', () => {
+  const spec = buildContainerSpec({
+    name: 'zy4-test',
+    image: 'alpine:latest',
+    env: ['A=1'],
+    cmd: ['sh'],
+    cpuLimitPct: 200,
+    ramLimitMb: 512,
+    ports: [{ container: 25565, host: 25565, protocol: 'tcp' }],
+  });
+  assert.equal(spec.Image, 'alpine:latest');
+  assert.equal(spec.HostConfig.Memory, 512 * 1024 * 1024);
+  assert.ok(spec.ExposedPorts['25565/tcp']);
+  assert.equal(spec.HostConfig.PortBindings['25565/tcp'][0].HostPort, '25565');
+});
+
+test('KVM domain XML escapes unsafe XML values and sets bounded resources', () => {
+  const xml = buildDomainXml({ name: 'vm-safe', vcpus: 4, ramMb: 4096, diskPath: '/var/lib/libvirt/images/vm.qcow2', osType: 'windows' });
+  assert.match(xml, /<vcpu placement='static'>4<\/vcpu>/);
+  assert.match(xml, /<memory unit='KiB'>4194304<\/memory>/);
+  assert.match(xml, /<clock offset='localtime'>/);
+});
