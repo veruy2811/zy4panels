@@ -4,9 +4,10 @@ ZY4 Nexus is a modular hosting control-plane project for game-server containers,
 
 ## Ubuntu Server 24.04 quick evaluation
 
-Clone the repository and run the installer:
+Install Git, clone the repository, and run the installer:
 
 ```bash
+sudo apt-get update && sudo apt-get install -y git
 git clone -b fix/production-foundation https://github.com/veruy2811/zy4panels.git
 cd zy4panels
 sudo bash install.sh
