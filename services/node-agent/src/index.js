@@ -88,6 +88,12 @@ function startAgentServer() {
         await docker.startContainer(created.Id);
         return sendJson(res, 201, { ...created, started: true });
       }
+      const logsMatch = url.pathname.match(/^\\/v1\\/docker\\/logs\\/([^/]+)$/);
+      if (logsMatch && req.method === 'POST') {
+        const id = decodeURIComponent(logsMatch[1]);
+        const tail = Math.min(2000, Math.max(1, Number(body.json.tail || 200)));
+        return sendJson(res, 200, { logs: await docker.getContainerLogs(id, tail) });
+      }
       if (url.pathname === '/v1/docker/images' && req.method === 'GET') {
         return sendJson(res, 200, { images: await docker.listImages() });
       }

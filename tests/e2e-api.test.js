@@ -27,6 +27,7 @@ test('End-to-End API Integration: Auth, 2FA, RBAC, Nodes, Servers, Full File Man
     }
     res.writeHead(200, { 'content-type': 'application/json' });
     if (req.url === '/v1/docker/containers') return res.end(JSON.stringify({ Id: 'container-ci-123', started: true }));
+    if (req.url.startsWith('/v1/docker/logs/')) return res.end(JSON.stringify({ logs: 'mock container output\\n' }));
     return res.end(JSON.stringify({ ok: true }));
   });
   await new Promise((resolve) => agentServer.listen(0, '127.0.0.1', resolve));
@@ -124,6 +125,9 @@ test('End-to-End API Integration: Auth, 2FA, RBAC, Nodes, Servers, Full File Man
     assert.equal((await api(`/servers/${sid}/power`, 'POST', { action: 'stop' }, custToken)).json.server.status, 'stopped');
     assert.equal((await api(`/servers/${sid}/power`, 'POST', { action: 'restart' }, custToken)).json.server.status, 'running');
     assert.equal((await api(`/servers/${sid}/power`, 'POST', { action: 'force_stop' }, custToken)).json.server.status, 'stopped');
+    const consoleOutput = await api(`/servers/${sid}/console`, 'POST', { tail: 50 }, custToken);
+    assert.equal(consoleOutput.status, 200);
+    assert.match(consoleOutput.json.logs, /mock container output/);
     assert.equal((await api(`/servers/${sid}/power`, 'POST', { action: 'suspend' }, adminToken)).status, 501);
 
     // 9. Full File Manager E2E over HTTP (real temp filesystem)

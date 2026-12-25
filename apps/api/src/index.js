@@ -549,6 +549,21 @@ function createHttpServer({ store = createMemoryStore(), db = null, dataRoot = D
           return sendJson(res, 200, { server: liveSrv, action: body.action });
         }
 
+        // Read-only container output. Interactive PTY/WebSocket is a separate pending feature.
+        if (subRoute === 'console' && m === 'POST') {
+          const { body } = await readJson(req);
+          if (!liveSrv.container_id) return sendJson(res, 409, { error: 'This workload has no running container' });
+          const node = store.nodes.get(liveSrv.node_id);
+          try {
+            const result = await callNodeAgent(node, `/v1/docker/logs/${encodeURIComponent(liveSrv.container_id)}`, {
+              tail: Math.min(2000, Math.max(1, Number(body.tail || 200))),
+            });
+            return sendJson(res, 200, { logs: result.logs || '' });
+          } catch (err) {
+            return sendJson(res, 502, { error: `Console log request failed: ${err.message}` });
+          }
+        }
+
         // Real filesystem-backed File Manager API
         if (subRoute.startsWith('files/') && m === 'POST') {
           const op = subRoute.replace('files/', '');

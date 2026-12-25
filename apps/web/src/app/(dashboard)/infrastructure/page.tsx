@@ -79,6 +79,7 @@ export default function InfrastructurePage() {
             <p className="mt-1 text-xs text-slate-400">{s.workload_type} • {s.cpu_limit_pct}% CPU • {s.ram_limit_mb} MB RAM • {s.disk_quota_gb} GB Disk</p>
             <div className="mt-4 flex flex-wrap gap-2">
               <Link href={`/servers/${s.id}/files`} className="rounded-lg border border-slate-700 px-3 py-1 text-xs text-slate-200 hover:border-nexus-cyan">Files</Link>
+              <Link href={`/servers/${s.id}/console`} className="rounded-lg border border-slate-700 px-3 py-1 text-xs text-slate-200 hover:border-nexus-cyan">Logs</Link>
               {['start', 'restart', 'stop', 'force_stop'].map((act) => (
                 <button key={act} onClick={() => power(s.id, act)} className="rounded-lg border border-slate-700 px-3 py-1 text-xs text-slate-200 hover:border-nexus-cyan">{act}</button>
               ))}
