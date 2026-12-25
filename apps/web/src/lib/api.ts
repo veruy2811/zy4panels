@@ -1,12 +1,14 @@
 export const API_BASE =
-  process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000/api/v1';
+  process.env.NEXT_PUBLIC_API_URL || '/api/v1';
 
 export interface ApiHealth {
   status: string;
   service: string;
   version: string;
   storage_driver: string;
+  persistence_mode?: string;
   database_connected: boolean;
+  database_used_for_application_state?: boolean;
   payment_provider: string;
   timestamp: string;
 }

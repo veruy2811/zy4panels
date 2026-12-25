@@ -1,6 +1,7 @@
 'use strict';
 
 const http = require('node:http');
+const net = require('node:net');
 const { sanitizeIdentifier } = require('../../../packages/shared/src/security');
 
 /**
@@ -65,34 +66,38 @@ class DockerClient {
 
 function buildContainerSpec({ name, image, env = [], cmd = [], cpuLimitPct = 100, ramLimitMb = 1024, ports = [], volumeHostPath, containerMountPath = '/home/container' }) {
   const safeName = sanitizeIdentifier(name, 128);
+  if (typeof image !== 'string' || image.length > 255 || !/^[a-zA-Z0-9][a-zA-Z0-9._/:@-]*$/.test(image)) throw new Error('Invalid Docker image reference');
+  if (!Array.isArray(env) || env.length > 256 || env.some((item) => typeof item !== 'string' || item.length > 8192 || !/^[A-Za-z_][A-Za-z0-9_]*=/.test(item) || item.includes(String.fromCharCode(0)))) throw new Error('Invalid container environment variables');
+  if (!Array.isArray(cmd) || cmd.length > 256 || cmd.some((item) => typeof item !== 'string' || item.includes(String.fromCharCode(0)))) throw new Error('Invalid container command');
+  const cpu = Number(cpuLimitPct);
+  const ram = Number(ramLimitMb);
+  if (!Number.isInteger(cpu) || cpu < 10 || cpu > 12800) throw new Error('CPU limit must be between 10 and 12800 percent');
+  if (!Number.isInteger(ram) || ram < 128 || ram > 1048576) throw new Error('RAM limit must be between 128 and 1048576 MiB');
+  if (!Array.isArray(ports) || ports.length > 128) throw new Error('Invalid container port mappings');
   const exposedPorts = {};
   const portBindings = {};
   for (const p of ports) {
-    const proto = (p.protocol || 'tcp').toLowerCase() === 'udp' ? 'udp' : 'tcp';
-    const key = `${Number(p.container)}/${proto}`;
+    const containerPort = Number(p.container);
+    const hostPort = Number(p.host ?? p.container);
+    if (!Number.isInteger(containerPort) || containerPort < 1 || containerPort > 65535 || !Number.isInteger(hostPort) || hostPort < 1 || hostPort > 65535) throw new Error('Container and host ports must be integers between 1 and 65535');
+    const proto = (p.protocol || 'tcp').toLowerCase();
+    if (proto !== 'tcp' && proto !== 'udp') throw new Error('Port protocol must be tcp or udp');
+    const hostIp = p.host_ip || '0.0.0.0';
+    if (net.isIP(hostIp) === 0) throw new Error('Port host_ip must be a valid IP address');
+    const key = `${containerPort}/${proto}`;
+    if (exposedPorts[key]) throw new Error(`Duplicate container port mapping: ${key}`);
     exposedPorts[key] = {};
-    portBindings[key] = [{ HostIp: p.host_ip || '0.0.0.0', HostPort: String(Number(p.host || p.container)) }];
+    portBindings[key] = [{ HostIp: hostIp, HostPort: String(hostPort) }];
   }
-
   return {
-    name: safeName,
-    Image: image,
-    Env: env,
-    Cmd: cmd,
-    Tty: true,
-    OpenStdin: true,
-    ExposedPorts: exposedPorts,
-    User: '1000:1000',
+    name: safeName, Image: image, Env: env, Cmd: cmd, Tty: true, OpenStdin: true, ExposedPorts: exposedPorts,
+    User: '1000:10001',
     HostConfig: {
-      Memory: Math.max(128, Number(ramLimitMb)) * 1024 * 1024,
-      NanoCpus: Math.floor((Math.max(10, Number(cpuLimitPct)) / 100) * 1e9),
-      PidsLimit: 512,
-      SecurityOpt: ['no-new-privileges:true'],
-      CapDrop: ['ALL'],
-      ReadonlyRootfs: false,
+      Memory: ram * 1024 * 1024,
+      NanoCpus: Math.floor((cpu / 100) * 1e9),
+      PidsLimit: 512, SecurityOpt: ['no-new-privileges:true'], CapDrop: ['ALL'], ReadonlyRootfs: false,
       Binds: volumeHostPath ? [`${volumeHostPath}:${containerMountPath}:rw`] : [],
-      PortBindings: portBindings,
-      RestartPolicy: { Name: 'on-failure', MaximumRetryCount: 3 },
+      PortBindings: portBindings, RestartPolicy: { Name: 'on-failure', MaximumRetryCount: 3 },
     },
   };
 }

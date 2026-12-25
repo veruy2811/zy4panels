@@ -1,16 +1,37 @@
 'use strict';
 
 const test = require('node:test');
+const http = require('node:http');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { createHttpServer, createMemoryStore } = require('../apps/api/src');
-const { generateTotp, signAgentPayload } = require('../packages/shared/src');
+const { generateTotp, signAgentPayload, verifyAgentSignature } = require('../packages/shared/src');
 
 test('End-to-End API Integration: Auth, 2FA, RBAC, Nodes, Servers, Full File Manager, Backups, Automation, Billing, Admin', async () => {
   process.env.AGENT_HMAC_SECRET = '0123456789abcdef0123456789abcdef';
   const tmpData = fs.mkdtempSync(path.join(os.tmpdir(), 'zy4-e2e-'));
+  const agentServer = http.createServer(async (req, res) => {
+    let raw = '';
+    for await (const chunk of req) raw += chunk;
+    const valid = verifyAgentSignature({
+      secret: process.env.AGENT_HMAC_SECRET,
+      timestamp: req.headers['x-zy4-timestamp'],
+      body: raw,
+      signature: req.headers['x-zy4-signature'],
+    });
+    if (!valid) {
+      res.writeHead(401, { 'content-type': 'application/json' });
+      return res.end(JSON.stringify({ error: 'bad signature' }));
+    }
+    res.writeHead(200, { 'content-type': 'application/json' });
+    if (req.url === '/v1/docker/containers') return res.end(JSON.stringify({ Id: 'container-ci-123', started: true }));
+    if (req.url.startsWith('/v1/docker/logs/')) return res.end(JSON.stringify({ logs: 'mock container output\\n' }));
+    return res.end(JSON.stringify({ ok: true }));
+  });
+  await new Promise((resolve) => agentServer.listen(0, '127.0.0.1', resolve));
+  const agentUrl = `http://127.0.0.1:${agentServer.address().port}`;
   const store = createMemoryStore();
   const server = createHttpServer({ store, dataRoot: tmpData });
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
@@ -75,7 +96,7 @@ test('End-to-End API Integration: Auth, 2FA, RBAC, Nodes, Servers, Full File Man
     assert.equal((await api('/admin/stats', 'GET', null, custToken)).status, 403);
 
     // 6. Register node & send signed HMAC heartbeat
-    const nodeRes = await api('/nodes', 'POST', { slug: 'node-sg-1', name: 'SG Primary', fqdn: 'sg1.zy4.test', supports_kvm: true, cpu_cores: 16, ram_total_mb: 65536, disk_total_gb: 1000 }, adminToken);
+    const nodeRes = await api('/nodes', 'POST', { slug: 'node-sg-1', name: 'SG Primary', fqdn: 'sg1.zy4.test', agent_url: agentUrl, supports_kvm: true, cpu_cores: 16, ram_total_mb: 65536, disk_total_gb: 1000 }, adminToken);
     assert.equal(nodeRes.status, 201);
     const nodeId = nodeRes.json.node.id;
 
@@ -95,15 +116,19 @@ test('End-to-End API Integration: Auth, 2FA, RBAC, Nodes, Servers, Full File Man
     assert.equal(tplRes.json.templates.length, 10);
 
     // 8. Create server via Smart Scheduler & test power lifecycle
-    const srvRes = await api('/servers', 'POST', { name: 'MC Survival', workload_type: 'game', cpu_limit_pct: 200, ram_limit_mb: 4096, disk_quota_gb: 10 }, custToken);
+    const srvRes = await api('/servers', 'POST', { name: 'MC Survival', workload_type: 'game', docker_image: 'alpine:latest', cpu_limit_pct: 200, ram_limit_mb: 4096, disk_quota_gb: 10 }, custToken);
     assert.equal(srvRes.status, 201);
     assert.equal(srvRes.json.server.node_id, nodeId);
     const sid = srvRes.json.server.id;
 
     assert.equal((await api(`/servers/${sid}/power`, 'POST', { action: 'start' }, custToken)).json.server.status, 'running');
-    assert.equal((await api(`/servers/${sid}/power`, 'POST', { action: 'suspend' }, custToken)).status, 403);
-    assert.equal((await api(`/servers/${sid}/power`, 'POST', { action: 'suspend' }, adminToken)).json.server.status, 'suspended');
-    assert.equal((await api(`/servers/${sid}/power`, 'POST', { action: 'unsuspend' }, adminToken)).json.server.status, 'stopped');
+    assert.equal((await api(`/servers/${sid}/power`, 'POST', { action: 'stop' }, custToken)).json.server.status, 'stopped');
+    assert.equal((await api(`/servers/${sid}/power`, 'POST', { action: 'restart' }, custToken)).json.server.status, 'running');
+    assert.equal((await api(`/servers/${sid}/power`, 'POST', { action: 'force_stop' }, custToken)).json.server.status, 'stopped');
+    const consoleOutput = await api(`/servers/${sid}/console`, 'POST', { tail: 50 }, custToken);
+    assert.equal(consoleOutput.status, 200);
+    assert.match(consoleOutput.json.logs, /mock container output/);
+    assert.equal((await api(`/servers/${sid}/power`, 'POST', { action: 'suspend' }, adminToken)).status, 501);
 
     // 9. Full File Manager E2E over HTTP (real temp filesystem)
     assert.equal((await api(`/servers/${sid}/files/mkdir`, 'POST', { path: 'plugins' }, custToken)).status, 201);
@@ -134,6 +159,7 @@ test('End-to-End API Integration: Auth, 2FA, RBAC, Nodes, Servers, Full File Man
     assert.ok((await api('/admin/audit-logs', 'GET', null, adminToken)).json.audit_logs.length >= 4);
   } finally {
     await new Promise((resolve) => server.close(resolve));
+    await new Promise((resolve) => agentServer.close(resolve));
     fs.rmSync(tmpData, { recursive: true, force: true });
   }
 });

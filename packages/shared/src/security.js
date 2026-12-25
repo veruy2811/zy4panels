@@ -2,6 +2,7 @@
 
 const crypto = require('node:crypto');
 const path = require('node:path');
+const fs = require('node:fs');
 
 /**
  * Compute HMAC-SHA256 signature for authenticated Node Agent <-> API requests.
@@ -32,20 +33,35 @@ function verifyAgentSignature({ secret, timestamp, body, signature, maxSkewMs = 
  * Throws if the resolved path escapes rootDir.
  */
 function resolveSafePath(rootDir, userPath) {
-  if (typeof rootDir !== 'string' || !rootDir.trim()) {
-    throw new Error('Root directory must be a non-empty string');
+  if (typeof rootDir !== 'string' || !rootDir.trim()) throw new Error('Root directory must be a non-empty string');
+  const input = String(userPath ?? '');
+  if (input.includes(String.fromCharCode(0))) throw new Error('Invalid null byte in path');
+  let requestedRoot = path.resolve(rootDir);
+  const missingRootParts = [];
+  let canonicalParent;
+  while (true) {
+    try { canonicalParent = fs.realpathSync(requestedRoot); break; }
+    catch (error) {
+      if (error.code !== 'ENOENT') throw error;
+      const parent = path.dirname(requestedRoot);
+      if (parent === requestedRoot) throw error;
+      missingRootParts.unshift(path.basename(requestedRoot));
+      requestedRoot = parent;
+    }
   }
-  const normalizedRoot = path.resolve(rootDir);
-  const input = String(userPath || '').replace(/\0/g, '');
-  if (input.includes('\0')) {
-    throw new Error('Invalid null byte in path');
-  }
-  // Strip leading slashes so user paths are always relative to the server sandbox
-  const relativeInput = input.replace(/^[/\\]+/, '');
-  const candidate = path.resolve(normalizedRoot, relativeInput);
-
-  if (candidate !== normalizedRoot && !candidate.startsWith(normalizedRoot + path.sep)) {
-    throw new Error('Path traversal attempt blocked');
+  const root = path.join(canonicalParent, ...missingRootParts);
+  const relativeInput = input.replace(/^[/\\\\]+/, '');
+  const candidate = path.resolve(root, relativeInput);
+  if (candidate !== root && !candidate.startsWith(root + path.sep)) throw new Error('Path traversal attempt blocked');
+  let current = root;
+  for (const segment of path.relative(root, candidate).split(path.sep).filter(Boolean)) {
+    current = path.join(current, segment);
+    try {
+      if (fs.lstatSync(current).isSymbolicLink()) throw new Error('Symbolic links are not allowed in server file paths');
+    } catch (error) {
+      if (error.code === 'ENOENT') break;
+      throw error;
+    }
   }
   return candidate;
 }
@@ -133,23 +149,28 @@ function verifyTotp(secretBase32, token, windowSteps = 1, timestampMs = Date.now
  * In-memory sliding-window rate limiter (Redis-backed adapter used in clustered prod).
  */
 class RateLimiter {
-  constructor({ windowMs = 60_000, maxRequests = 120 } = {}) {
+  constructor({ windowMs = 60_000, maxRequests = 120, maxBuckets = 10_000 } = {}) {
     this.windowMs = windowMs;
     this.maxRequests = maxRequests;
+    this.maxBuckets = Math.max(100, Number(maxBuckets) || 10_000);
     this.buckets = new Map();
   }
 
   check(key, now = Date.now()) {
-    const entry = this.buckets.get(key) || [];
+    const normalizedKey = String(key || 'unknown');
+    const entry = this.buckets.get(normalizedKey) || [];
     const cutoff = now - this.windowMs;
     const recent = entry.filter((t) => t > cutoff);
     if (recent.length >= this.maxRequests) {
-      this.buckets.set(key, recent);
+      this.buckets.delete(normalizedKey);
+      this.buckets.set(normalizedKey, recent);
       const retryAfterMs = Math.max(0, recent[0] + this.windowMs - now);
       return { allowed: false, remaining: 0, retryAfterMs };
     }
     recent.push(now);
-    this.buckets.set(key, recent);
+    this.buckets.delete(normalizedKey);
+    this.buckets.set(normalizedKey, recent);
+    while (this.buckets.size > this.maxBuckets) this.buckets.delete(this.buckets.keys().next().value);
     return { allowed: true, remaining: this.maxRequests - recent.length, retryAfterMs: 0 };
   }
 }

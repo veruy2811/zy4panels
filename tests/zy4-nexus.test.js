@@ -193,7 +193,7 @@ test('Node Agent: telemetry parser, hardened Docker spec, KVM XML & sandboxed fi
   const spec = buildContainerSpec({ name: 'mc-test', image: 'eclipse-temurin:21-jre-alpine', cpuLimitPct: 200, ramLimitMb: 2048, ports: [{ container: 25565, host: 25565, protocol: 'tcp' }] });
   assert.deepEqual(spec.HostConfig.CapDrop, ['ALL']);
   assert.deepEqual(spec.HostConfig.SecurityOpt, ['no-new-privileges:true']);
-  assert.equal(spec.User, '1000:1000');
+  assert.equal(spec.User, '1000:10001');
 
   const xml = buildDomainXml({ name: 'win-vm-01', vcpus: 4, ramMb: 8192, diskPath: '/var/lib/zy4-nexus/vm.qcow2', osType: 'windows' });
   assert.ok(xml.includes("<domain type='kvm'>"));

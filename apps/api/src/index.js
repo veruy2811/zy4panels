@@ -10,6 +10,7 @@ const {
   validateCreateServerInput,
   validateEmail,
   verifyAgentSignature,
+  signAgentPayload,
   verifyTotp,
   RateLimiter,
   generateApiKey,
@@ -72,6 +73,29 @@ function readJson(req) {
   });
 }
 
+
+async function callNodeAgent(node, route, payload = {}, timeoutMs = 60_000) {
+  const baseUrl = String(node?.agent_url || process.env.NODE_AGENT_URL || (node?.fqdn ? `http://${node.fqdn}:${node.agent_port || 8080}` : '')).replace(/\/$/, '');
+  const secret = process.env.AGENT_HMAC_SECRET || '';
+  if (!baseUrl || !secret) throw new Error('Node agent URL or HMAC secret is not configured');
+  const body = JSON.stringify(payload);
+  const timestamp = String(Date.now());
+  const signature = signAgentPayload(secret, timestamp, body);
+  const response = await fetch(`${baseUrl}${route}`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'x-zy4-timestamp': timestamp,
+      'x-zy4-signature': signature,
+    },
+    body,
+    signal: AbortSignal.timeout(timeoutMs),
+  });
+  const result = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(result.error || `Node agent request failed (${response.status})`);
+  return result;
+}
+
 function createHttpServer({ store = createMemoryStore(), db = null, dataRoot = DATA_ROOT } = {}) {
   const rateLimiter = new RateLimiter({
     windowMs: Number(process.env.RATE_LIMIT_WINDOW_MS || 60_000),
@@ -96,6 +120,10 @@ function createHttpServer({ store = createMemoryStore(), db = null, dataRoot = D
     }
     const payload = verifyAccessToken(token);
     if (!payload) return null;
+    if (payload.sid) {
+      const session = store.sessions.get(payload.sid);
+      if (!session || session.revoked_at) return null;
+    }
     return store.users.get(payload.sub) || null;
   }
 
@@ -131,7 +159,7 @@ function createHttpServer({ store = createMemoryStore(), db = null, dataRoot = D
       return res.end();
     }
 
-    const clientIp = req.headers['x-forwarded-for']?.split(',')[0]?.trim() || req.socket.remoteAddress || 'unknown';
+    const clientIp = req.headers['x-real-ip']?.trim() || req.socket.remoteAddress || 'unknown';
     const url = new URL(req.url, `http://localhost:${PORT}`);
     const p = url.pathname;
     const m = req.method;
@@ -146,8 +174,10 @@ function createHttpServer({ store = createMemoryStore(), db = null, dataRoot = D
           status: 'ok',
           service: 'zy4-nexus-api',
           version: '1.1.0',
-          storage_driver: db ? 'postgresql' : store.driver,
+          storage_driver: store.driver,
+          persistence_mode: 'memory-only',
           database_connected: Boolean(db),
+          database_used_for_application_state: false,
           payment_provider: paymentProvider.name,
           timestamp: new Date().toISOString(),
         });
@@ -206,9 +236,11 @@ function createHttpServer({ store = createMemoryStore(), db = null, dataRoot = D
           created_at: new Date().toISOString(),
         };
         store.users.set(user.id, user);
+        const sessionId = store.nextId();
+        store.sessions.set(sessionId, { id: sessionId, user_id: user.id, ip: clientIp, user_agent: req.headers['user-agent'] || '', created_at: new Date().toISOString(), revoked_at: null });
         recordAudit(store, { actor: user, action: 'user.registered', resource_type: 'user', resource_id: user.id, ip: clientIp });
-        const token = signAccessToken({ sub: user.id, role: user.role, email: user.email });
-        return sendJson(res, 201, { user: sanitizeUser(user), access_token: token });
+        const token = signAccessToken({ sub: user.id, role: user.role, email: user.email, sid: sessionId });
+        return sendJson(res, 201, { user: sanitizeUser(user), access_token: token, session_id: sessionId });
       }
 
       if (p === '/api/v1/auth/login' && m === 'POST') {
@@ -329,12 +361,13 @@ function createHttpServer({ store = createMemoryStore(), db = null, dataRoot = D
         if (!body.name || !body.fqdn) return sendJson(res, 400, { error: 'name and fqdn are required' });
         const node = {
           id: store.nextId(),
-          slug: body.slug || String(body.name).toLowerCase().replace(/[^a-z0-9]+/g, '-'),
+          slug: body.slug || (store.nodes.size === 0 && process.env.AGENT_NODE_ID ? process.env.AGENT_NODE_ID : String(body.name).toLowerCase().replace(/[^a-z0-9]+/g, '-')),
           name: body.name,
           region: body.region || 'default',
           fqdn: body.fqdn,
           ip_address: body.ip_address || '127.0.0.1',
           agent_port: Number(body.agent_port || 8080),
+          agent_url: body.agent_url || process.env.NODE_AGENT_URL || null,
           status: body.status || 'online',
           maintenance_mode: false,
           supports_docker: body.supports_docker !== false,
@@ -412,8 +445,40 @@ function createHttpServer({ store = createMemoryStore(), db = null, dataRoot = D
           iso_image: body.iso_image || null,
           created_at: new Date().toISOString(),
         };
-        store.servers.set(srv.id, srv);
+        const node = store.nodes.get(nodeId);
+        if (!node) return sendJson(res, 409, { error: 'Selected node does not exist in the control plane' });
+        if (srv.workload_type === 'vm') {
+          return sendJson(res, 501, { error: 'KVM VM provisioning is not wired end-to-end yet; use a container workload for this evaluation build' });
+        }
+        if (srv.workload_type === 'windows_workload') {
+          return sendJson(res, 501, { error: 'Windows workloads require a Windows node agent; the bundled node agent runs on Linux' });
+        }
+        const template = store.templates.find((item) => item.slug === srv.template_slug);
+        const image = srv.docker_image || template?.docker_image;
+        if (!image) {
+          return sendJson(res, 400, { error: 'A valid Docker image is required for container workloads' });
+        }
         fs.mkdirSync(path.join(dataRoot, srv.id), { recursive: true });
+        try {
+          {
+            const created = await callNodeAgent(node, '/v1/docker/containers', {
+              name: srv.external_id,
+              image,
+              env: Object.entries(srv.env_vars).map(([key, value]) => `${key}=${String(value)}`),
+              cmd: srv.startup_command ? ['/bin/sh', '-lc', srv.startup_command] : [],
+              cpuLimitPct: srv.cpu_limit_pct,
+              ramLimitMb: srv.ram_limit_mb,
+              volumeHostPath: path.join(dataRoot, srv.id),
+              ports: Array.isArray(body.ports) ? body.ports : [],
+            }, 15 * 60_000);
+            srv.container_id = created.Id || created.id;
+            srv.status = 'running';
+          }
+        } catch (err) {
+          fs.rmSync(path.join(dataRoot, srv.id), { recursive: true, force: true });
+          return sendJson(res, 502, { error: `Node provisioning failed: ${err.message}` });
+        }
+        store.servers.set(srv.id, srv);
         recordAudit(store, { actor: user, action: 'server.created', resource_type: 'server', resource_id: srv.id, ip: clientIp });
         pushNotification(store, { user_id: srv.owner_id, category: 'server', severity: 'success', title: 'Server Created', message: `${srv.name} (${srv.workload_type}) created.` });
         return sendJson(res, 201, { server: srv });
@@ -448,6 +513,14 @@ function createHttpServer({ store = createMemoryStore(), db = null, dataRoot = D
         }
         if (!subRoute && m === 'DELETE') {
           if (srv.owner_id !== user.id && !hasPermission(user.role, 'servers.delete')) return sendJson(res, 403, { error: 'Forbidden' });
+          if (liveSrv.container_id) {
+            const node = store.nodes.get(liveSrv.node_id);
+            try {
+              await callNodeAgent(node, `/v1/docker/power/${encodeURIComponent(liveSrv.container_id)}`, { action: 'remove' });
+            } catch (err) {
+              return sendJson(res, 502, { error: `Node container removal failed: ${err.message}` });
+            }
+          }
           store.servers.delete(serverId);
           fs.rmSync(path.join(dataRoot, serverId), { recursive: true, force: true });
           recordAudit(store, { actor: user, action: 'server.deleted', resource_type: 'server', resource_id: serverId, ip: clientIp });
@@ -460,9 +533,35 @@ function createHttpServer({ store = createMemoryStore(), db = null, dataRoot = D
           if (['suspend', 'unsuspend'].includes(body.action) && !hasPermission(user.role, 'servers.suspend')) {
             return sendJson(res, 403, { error: 'Forbidden: admin only' });
           }
+          if (['reinstall', 'suspend', 'unsuspend'].includes(body.action)) {
+            return sendJson(res, 501, { error: `Power action "${body.action}" is not implemented by the node agent yet` });
+          }
+          if (!liveSrv.container_id) return sendJson(res, 409, { error: 'This workload has no provisioned container on its node' });
+          const node = store.nodes.get(liveSrv.node_id);
+          const agentAction = { start: 'start', stop: 'stop', restart: 'restart', force_stop: 'kill' }[body.action];
+          try {
+            await callNodeAgent(node, `/v1/docker/power/${encodeURIComponent(liveSrv.container_id)}`, { action: agentAction });
+          } catch (err) {
+            return sendJson(res, 502, { error: `Node power operation failed: ${err.message}` });
+          }
           liveSrv.status = actionMap[body.action];
           recordAudit(store, { actor: user, action: `server.${body.action}`, resource_type: 'server', resource_id: serverId, ip: clientIp });
           return sendJson(res, 200, { server: liveSrv, action: body.action });
+        }
+
+        // Read-only container output. Interactive PTY/WebSocket is a separate pending feature.
+        if (subRoute === 'console' && m === 'POST') {
+          const { body } = await readJson(req);
+          if (!liveSrv.container_id) return sendJson(res, 409, { error: 'This workload has no running container' });
+          const node = store.nodes.get(liveSrv.node_id);
+          try {
+            const result = await callNodeAgent(node, `/v1/docker/logs/${encodeURIComponent(liveSrv.container_id)}`, {
+              tail: Math.min(2000, Math.max(1, Number(body.tail || 200))),
+            });
+            return sendJson(res, 200, { logs: result.logs || '' });
+          } catch (err) {
+            return sendJson(res, 502, { error: `Console log request failed: ${err.message}` });
+          }
         }
 
         // Real filesystem-backed File Manager API
@@ -682,6 +781,18 @@ function createHttpServer({ store = createMemoryStore(), db = null, dataRoot = D
 }
 
 async function start() {
+  // The current route layer stores application entities in JavaScript Maps.
+  // A successful PostgreSQL connection is only a connectivity check; it does
+  // not make those Maps durable. Refuse production mode until a real
+  // PostgreSQL-backed repository adapter replaces the in-memory store.
+  if (process.env.NODE_ENV === 'production') {
+    throw new Error(
+      'Production startup blocked: API application state is still memory-only. ' +
+      'PostgreSQL connectivity alone does not provide persistence. Use NODE_ENV=development ' +
+      'for local evaluation only; do not expose this build to customers.'
+    );
+  }
+
   const store = createMemoryStore();
   let db = null;
   if (process.env.DATABASE_URL) {
@@ -689,15 +800,15 @@ async function start() {
       const { Pool } = require('pg');
       db = new Pool({ connectionString: process.env.DATABASE_URL });
       await db.query('SELECT 1');
-      console.log('[zy4-api] Connected to PostgreSQL.');
+      console.log('[zy4-api] PostgreSQL connectivity check passed (application state remains memory-only).');
     } catch (err) {
-      console.error(`[zy4-api] PostgreSQL connection failed: ${err.message}`);
+      console.error(`[zy4-api] PostgreSQL connectivity check failed: ${err.message}`);
       db = null;
     }
   }
   const server = createHttpServer({ store, db });
   server.listen(PORT, '0.0.0.0', () => {
-    console.log(`[zy4-api] ZY4 Nexus API v1.1.0 listening on :${PORT} (driver: ${db ? 'postgresql' : store.driver})`);
+    console.log(`[zy4-api] ZY4 Nexus API v1.1.0 listening on :${PORT} (storage: ${store.driver})`);
   });
 }
 

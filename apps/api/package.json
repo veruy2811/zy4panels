@@ -8,10 +8,10 @@
     "dev": "node --watch src/index.js"
   },
   "dependencies": {
-    "@zy4/shared": "workspace:*",
-    "@zy4/scheduler": "workspace:*",
-    "@zy4/automation": "workspace:*",
-    "@zy4/billing": "workspace:*",
+    "@zy4/shared": "*",
+    "@zy4/scheduler": "*",
+    "@zy4/automation": "*",
+    "@zy4/billing": "*",
     "argon2": "^0.41.1",
     "pg": "^8.13.1",
     "redis": "^4.7.0",

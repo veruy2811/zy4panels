@@ -1,6 +1,8 @@
 'use strict';
 
 const http = require('node:http');
+const fs = require('node:fs');
+const path = require('node:path');
 const { verifyAgentSignature, signAgentPayload, sanitizeIdentifier } = require('../../../packages/shared/src/security');
 const { collectHostTelemetry } = require('./telemetry');
 const { DockerClient, buildContainerSpec } = require('./docker');
@@ -46,7 +48,12 @@ function startAgentServer() {
     const url = new URL(req.url, `http://localhost:${PORT}`);
 
     if (url.pathname === '/health' && req.method === 'GET') {
-      return sendJson(res, 200, { status: 'ok', node_id: NODE_ID, version: AGENT_VERSION });
+      try {
+        await docker.ping();
+        return sendJson(res, 200, { status: 'ok', docker: 'connected', node_id: NODE_ID, version: AGENT_VERSION });
+      } catch (error) {
+        return sendJson(res, 503, { status: 'degraded', docker: 'unavailable', node_id: NODE_ID, version: AGENT_VERSION, error: error.message });
+      }
     }
 
     let body;
@@ -69,8 +76,28 @@ function startAgentServer() {
         return sendJson(res, 200, { containers: await docker.listContainers(true) });
       }
       if (url.pathname === '/v1/docker/containers' && req.method === 'POST') {
+        if (!body.json.image) return sendJson(res, 400, { error: 'Docker image is required' });
+        if (body.json.volumeHostPath) {
+          const volumeRoot = path.resolve(DATA_ROOT);
+          const volumePath = path.resolve(String(body.json.volumeHostPath));
+          if (!volumePath.startsWith(`${volumeRoot}${path.sep}`)) {
+            return sendJson(res, 400, { error: 'Container volume path is outside the node data root' });
+          }
+          fs.mkdirSync(volumePath, { recursive: true });
+          fs.chownSync(volumePath, 1000, 10001);
+          fs.chmodSync(volumePath, 0o2770);
+        }
+        await docker.pullImage(body.json.image);
         const spec = buildContainerSpec(body.json);
-        return sendJson(res, 201, await docker.createContainer(spec));
+        const created = await docker.createContainer(spec);
+        await docker.startContainer(created.Id);
+        return sendJson(res, 201, { ...created, started: true });
+      }
+      const logsMatch = url.pathname.match(/^\/v1\/docker\/logs\/([^/]+)$/);
+      if (logsMatch && req.method === 'POST') {
+        const id = decodeURIComponent(logsMatch[1]);
+        const tail = Math.min(2000, Math.max(1, Number(body.json.tail || 200)));
+        return sendJson(res, 200, { logs: await docker.getContainerLogs(id, tail) });
       }
       if (url.pathname === '/v1/docker/images' && req.method === 'GET') {
         return sendJson(res, 200, { images: await docker.listImages() });
