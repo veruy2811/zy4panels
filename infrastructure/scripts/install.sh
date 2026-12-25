@@ -24,7 +24,13 @@ echo "[2/7] Installing Docker Engine and Compose plugin..."
 if ! command -v docker >/dev/null 2>&1; then
   curl -fsSL https://get.docker.com | sh
 fi
-apt-get install -y docker-compose-plugin
+if ! docker compose version >/dev/null 2>&1; then
+  if apt-cache show docker-compose-plugin >/dev/null 2>&1; then
+    apt-get install -y docker-compose-plugin
+  else
+    curl -fsSL https://get.docker.com | sh
+  fi
+fi
 systemctl enable --now docker
 docker compose version >/dev/null || fail "Docker Compose plugin is unavailable."
 
@@ -67,6 +73,7 @@ if [[ ! -f "$INSTALL_DIR/.env" ]]; then
 else
   echo "Existing .env found; preserving it."
 fi
+chmod 600 "$INSTALL_DIR/.env"
 
 echo "[5/7] Validating Compose configuration..."
 cd "$INSTALL_DIR"
