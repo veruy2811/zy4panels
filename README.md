@@ -9,7 +9,7 @@ Clone the repository and run the installer:
 ```bash
 git clone -b fix/production-foundation https://github.com/veruy2811/zy4panels.git
 cd zy4panels
-sudo bash infrastructure/scripts/install.sh
+sudo bash install.sh
 ```
 
 The installer installs Docker Engine and Compose, creates private secrets, prepares persistent host directories, builds the containers, starts the stack, and waits for the API and web health checks.
