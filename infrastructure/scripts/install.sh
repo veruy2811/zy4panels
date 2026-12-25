@@ -59,7 +59,6 @@ if [[ ! -f "$INSTALL_DIR/.env" ]]; then
   set_secret ENCRYPTION_KEY "$(openssl rand -hex 32)"
   set_secret AGENT_TOKEN "$(openssl rand -hex 32)"
   set_secret AGENT_HMAC_SECRET "$(openssl rand -hex 32)"
-  set_secret INITIAL_ADMIN_PASSWORD "$(openssl rand -hex 18)"
   set_secret AGENT_DATA_ROOT "$DATA_DIR/volumes"
   set_secret AGENT_BACKUP_ROOT "$DATA_DIR/backups"
   chmod 600 "$INSTALL_DIR/.env"
