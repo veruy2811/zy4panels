@@ -23,6 +23,8 @@ export default function ServerFilesPage() {
   const [selectedPath, setSelectedPath] = useState('');
   const [content, setContent] = useState('');
   const [folderName, setFolderName] = useState('');
+  const [searchQuery, setSearchQuery] = useState('');
+  const [searchResults, setSearchResults] = useState<FileEntry[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
@@ -102,6 +104,99 @@ export default function ServerFilesPage() {
       await load(currentPath);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not create folder');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function searchFiles() {
+    if (!searchQuery.trim()) { setSearchResults([]); return; }
+    setBusy(true);
+    try {
+      const result = await apiFetch<{ results: FileEntry[] }>(`/servers/${serverId}/files/search`, {
+        method: 'POST',
+        body: JSON.stringify({ query: searchQuery.trim() }),
+      });
+      setSearchResults(result.results);
+      setError('');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Search failed');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function renameEntry(entry: FileEntry) {
+    const nextName = window.prompt('New name', entry.name);
+    if (!nextName || nextName === entry.name) return;
+    const parent = entry.path.includes('/') ? entry.path.slice(0, entry.path.lastIndexOf('/') + 1) : '';
+    setBusy(true);
+    try {
+      await apiFetch(`/servers/${serverId}/files/rename`, {
+        method: 'POST',
+        body: JSON.stringify({ from: entry.path, to: parent + nextName }),
+      });
+      await load(currentPath);
+      setSearchResults([]);
+      setError('');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Rename failed');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function copyEntry(entry: FileEntry) {
+    const nextName = window.prompt('Copy name', `${entry.name}.copy`);
+    if (!nextName) return;
+    const parent = entry.path.includes('/') ? entry.path.slice(0, entry.path.lastIndexOf('/') + 1) : '';
+    setBusy(true);
+    try {
+      await apiFetch(`/servers/${serverId}/files/copy`, {
+        method: 'POST',
+        body: JSON.stringify({ from: entry.path, to: parent + nextName }),
+      });
+      await load(currentPath);
+      setError('');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Copy failed');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function changePermissions(entry: FileEntry) {
+    const mode = window.prompt('Octal permissions (e.g. 0644 or 0755)', entry.mode || '0644');
+    if (!mode) return;
+    setBusy(true);
+    try {
+      await apiFetch(`/servers/${serverId}/files/chmod`, {
+        method: 'POST',
+        body: JSON.stringify({ path: entry.path, mode }),
+      });
+      await load(currentPath);
+      setError('');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Permission update failed');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function createArchive() {
+    if (!entries.length) return;
+    const archiveName = `archive-${Date.now()}.tar.gz`;
+    const archivePath = currentPath === '.' ? archiveName : `${currentPath}/${archiveName}`;
+    setBusy(true);
+    try {
+      const result = await apiFetch<{ archive: string; size_bytes: number }>(`/servers/${serverId}/files/archive`, {
+        method: 'POST',
+        body: JSON.stringify({ archive_path: archivePath, sources: entries.map((entry) => entry.name) }),
+      });
+      await load(currentPath);
+      setError(`Archive created: ${result.archive}`);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Archive creation failed');
     } finally {
       setBusy(false);
     }
@@ -195,12 +290,19 @@ export default function ServerFilesPage() {
             <input value={folderName} onChange={(e) => setFolderName(e.target.value)} placeholder="New folder name" className="min-w-0 flex-1 rounded-lg border border-slate-700 bg-obsidian-800 px-3 py-2 text-sm text-white" />
             <button onClick={createFolder} disabled={busy || !folderName.trim()} className="nexus-btn-primary">Create</button>
           </div>
-          <div className="mb-3">
+          <div className="mb-3 flex flex-wrap gap-2">
             <label className="inline-flex cursor-pointer items-center rounded-lg border border-slate-700 px-3 py-2 text-xs text-slate-200 hover:border-nexus-cyan">
               Upload file
               <input type="file" className="hidden" onChange={(e) => uploadFile(e.target.files?.[0])} />
             </label>
+            <button onClick={createArchive} disabled={busy || entries.length === 0} className="rounded-lg border border-slate-700 px-3 py-2 text-xs text-slate-200 disabled:opacity-40">Archive folder</button>
           </div>
+          <form onSubmit={(e) => { e.preventDefault(); searchFiles(); }} className="mb-3 flex gap-2">
+            <input value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} placeholder="Search files and folders" className="min-w-0 flex-1 rounded-lg border border-slate-700 bg-obsidian-800 px-3 py-2 text-xs text-white" />
+            <button disabled={busy || !searchQuery.trim()} className="rounded-lg border border-slate-700 px-3 py-2 text-xs text-slate-200 disabled:opacity-40">Search</button>
+            {searchResults.length > 0 && <button type="button" onClick={() => setSearchResults([])} className="rounded-lg border border-slate-700 px-3 py-2 text-xs text-slate-400">Clear</button>}
+          </form>
+          {searchResults.length > 0 && <div className="mb-3 rounded-lg border border-nexus-cyan/30 p-2"><p className="mb-1 text-[11px] text-nexus-cyan">Search results ({searchResults.length})</p>{searchResults.map((entry) => <button key={entry.path} onClick={() => openEntry(entry)} className="block w-full truncate py-1 text-left text-xs text-slate-300 hover:text-nexus-cyan">{entry.path}</button>)}</div>}
           <div className="overflow-hidden rounded-xl border border-slate-800">
             <div className="grid grid-cols-[minmax(0,1fr)_auto_auto] gap-3 bg-obsidian-800 px-3 py-2 text-[11px] uppercase tracking-wider text-slate-500">
               <span>Name</span><span>Size</span><span>Actions</span>
@@ -212,8 +314,11 @@ export default function ServerFilesPage() {
                 </button>
                 <span className="text-slate-500">{entry.is_directory ? '—' : formatBytes(entry.size_bytes)}</span>
                 <div className="flex gap-1">
-                  {!entry.is_directory && <button onClick={() => downloadEntry(entry)} className="rounded border border-slate-700 px-2 py-1 text-slate-300">↓</button>}
-                  <button onClick={() => deleteEntry(entry)} className="rounded border border-slate-700 px-2 py-1 text-nexus-rose">×</button>
+                  {!entry.is_directory && <button onClick={() => downloadEntry(entry)} className="rounded border border-slate-700 px-2 py-1 text-slate-300" title="Download">↓</button>}
+                  <button onClick={() => renameEntry(entry)} disabled={busy} className="rounded border border-slate-700 px-2 py-1 text-slate-300" title="Rename">✎</button>
+                  <button onClick={() => copyEntry(entry)} disabled={busy} className="rounded border border-slate-700 px-2 py-1 text-slate-300" title="Copy">⧉</button>
+                  <button onClick={() => changePermissions(entry)} disabled={busy} className="rounded border border-slate-700 px-2 py-1 text-slate-300" title="Permissions">⚙</button>
+                  <button onClick={() => deleteEntry(entry)} disabled={busy} className="rounded border border-slate-700 px-2 py-1 text-nexus-rose" title="Delete">×</button>
                 </div>
               </div>
             ))}
