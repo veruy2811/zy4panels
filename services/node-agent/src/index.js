@@ -88,7 +88,7 @@ function startAgentServer() {
         await docker.startContainer(created.Id);
         return sendJson(res, 201, { ...created, started: true });
       }
-      const logsMatch = url.pathname.match(/^\\/v1\\/docker\\/logs\\/([^/]+)$/);
+      const logsMatch = url.pathname.match(/^\/v1\/docker\/logs\/([^/]+)$/);
       if (logsMatch && req.method === 'POST') {
         const id = decodeURIComponent(logsMatch[1]);
         const tail = Math.min(2000, Math.max(1, Number(body.json.tail || 200)));
