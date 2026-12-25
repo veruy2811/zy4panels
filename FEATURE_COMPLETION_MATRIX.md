@@ -11,7 +11,7 @@
 | Node Registration & Heartbeat | Yes (`/nodes`) | Yes (`/nodes`, HMAC) | Schema exists | Memory store only | Not verified end-to-end | Development-only; not persistent |
 | Server Management & Lifecycle | Partial | Yes (`/servers/*`) | Schema exists | Memory store only | Not verified end-to-end | Development-only; not persistent |
 | File Manager (full ops + TAR) | Route scaffolded | Yes (`file-manager.js`) | Yes (`servers.disk_quota_gb`) | Yes | Yes (real FS E2E) | Backend & Security Complete; rich UI editor pending |
-| Live Console (WebSocket PTY) | Pending xterm.js | WS proxy config | N/A | Requires Docker/PTY | Partial | Requires live Docker daemon & `ws`/`node-pty` |
+| Container Console Logs / Interactive PTY | Read-only log viewer | Signed node-agent logs API; PTY pending | N/A | Docker logs endpoint wired | Mock-agent E2E | Interactive terminal, input, resize, and WebSocket PTY remain pending |
 | Docker Engine Integration | Via `/infrastructure` | API → signed node agent → Docker Engine | Yes (`servers.container_id`) | Pull/create/start + power/remove wired | Mock-agent E2E + spec tests | Requires live Docker socket/host validation; console PTY pending |
 | Game Server Templates (10 games) | Yes (`/marketplace`) | Yes (`/templates`) | Yes (`service_templates`) | Yes | Yes (10/10 valid) | Implemented & Tested |
 | KVM / libvirt Virtual Machines | Yes (`/vms`) | Yes (`kvm.js`) | Yes (`vm_snapshots`) | `execFile` virsh adapter | XML unit tested | Requires Linux host with `/dev/kvm` & `libvirt` |
