@@ -51,9 +51,9 @@ export default function InfrastructurePage() {
         <select value={type} onChange={(e) => {
           const next = e.target.value;
           setType(next);
-          if (next === 'game') setImage('itzg/minecraft-server:latest');
-          else if (next === 'linux_container') setImage('alpine:latest');
-          else if (next === 'windows_workload') setImage('mcr.microsoft.com/windows/servercore:ltsc2022');
+          if (next === 'game') { setImage('itzg/minecraft-server:latest'); setStartup(''); }
+          else if (next === 'linux_container') { setImage('alpine:latest'); setStartup('sleep infinity'); }
+          else if (next === 'windows_workload') { setImage('mcr.microsoft.com/windows/servercore:ltsc2022'); setStartup(''); }
         }} className="rounded-xl border border-slate-700 bg-obsidian-800 px-3 py-2 text-sm text-white">
           <option value="game">Game Server</option>
           <option value="linux_container">Linux Container</option>
