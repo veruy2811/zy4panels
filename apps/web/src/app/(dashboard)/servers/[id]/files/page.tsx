@@ -26,7 +26,7 @@ export default function ServerFilesPage() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
-  const load = useCallback(async (nextPath = currentPath) => {
+  const load = useCallback(async (nextPath: string) => {
     setBusy(true);
     try {
       const result = await apiFetch<{ entries: FileEntry[] }>(`/servers/${serverId}/files/list`, {
@@ -41,7 +41,7 @@ export default function ServerFilesPage() {
     } finally {
       setBusy(false);
     }
-  }, [serverId, currentPath]);
+  }, [serverId]);
 
   useEffect(() => { load('.'); }, [load]);
 
