@@ -2,12 +2,29 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
 
 const shared = require('../packages/shared/src');
 const scheduler = require('../services/scheduler/src');
 const billing = require('../services/billing/src');
 const { buildContainerSpec } = require('../services/node-agent/src/docker');
 const { buildDomainXml } = require('../services/node-agent/src/kvm');
+
+test('safe paths reject traversal, null bytes, and symlink escapes', (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'zy4-safe-root-'));
+  const outside = fs.mkdtempSync(path.join(os.tmpdir(), 'zy4-safe-outside-'));
+  t.after(() => { fs.rmSync(root, { recursive: true, force: true }); fs.rmSync(outside, { recursive: true, force: true }); });
+  fs.writeFileSync(path.join(root, 'inside.txt'), 'safe');
+  fs.writeFileSync(path.join(outside, 'secret.txt'), 'private');
+  assert.equal(shared.resolveSafePath(root, 'inside.txt'), path.join(root, 'inside.txt'));
+  assert.throws(() => shared.resolveSafePath(root, '../../etc/passwd'), /Path traversal/);
+  assert.throws(() => shared.resolveSafePath(root, 'bad' + String.fromCharCode(0) + 'name'), /null byte/);
+  fs.symlinkSync(outside, path.join(root, 'outside-link'), 'dir');
+  assert.throws(() => shared.resolveSafePath(root, 'outside-link/secret.txt'), /Symbolic links/);
+  assert.throws(() => shared.resolveSafePath(root, 'outside-link'), /Symbolic links/);
+});
 
 test('server validation rejects invalid resource limits and accepts a valid container', () => {
   assert.equal(shared.validateCreateServerInput({}).valid, false);

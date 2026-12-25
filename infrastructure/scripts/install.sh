@@ -99,7 +99,7 @@ agent_ready=0
 for attempt in $(seq 1 60); do
   if curl -fsS http://127.0.0.1/api/v1/health >/dev/null 2>&1; then api_ready=1; fi
   if curl -fsS http://127.0.0.1/ >/dev/null 2>&1; then web_ready=1; fi
-  if curl -fsS "http://127.0.0.1:${AGENT_PORT:-8080}/health" >/dev/null 2>&1; then agent_ready=1; fi
+  if docker compose exec -T node-agent node -e 'fetch("http://127.0.0.1:8080/health").then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))' >/dev/null 2>&1; then agent_ready=1; fi
   [[ "$api_ready" -eq 1 && "$web_ready" -eq 1 && "$agent_ready" -eq 1 ]] && break
   sleep 5
 done

@@ -2,6 +2,7 @@
 
 const crypto = require('node:crypto');
 const path = require('node:path');
+const fs = require('node:fs');
 
 /**
  * Compute HMAC-SHA256 signature for authenticated Node Agent <-> API requests.
@@ -32,20 +33,24 @@ function verifyAgentSignature({ secret, timestamp, body, signature, maxSkewMs = 
  * Throws if the resolved path escapes rootDir.
  */
 function resolveSafePath(rootDir, userPath) {
-  if (typeof rootDir !== 'string' || !rootDir.trim()) {
-    throw new Error('Root directory must be a non-empty string');
-  }
-  const normalizedRoot = path.resolve(rootDir);
-  const input = String(userPath || '').replace(/\0/g, '');
-  if (input.includes('\0')) {
-    throw new Error('Invalid null byte in path');
-  }
-  // Strip leading slashes so user paths are always relative to the server sandbox
-  const relativeInput = input.replace(/^[/\\]+/, '');
-  const candidate = path.resolve(normalizedRoot, relativeInput);
-
-  if (candidate !== normalizedRoot && !candidate.startsWith(normalizedRoot + path.sep)) {
-    throw new Error('Path traversal attempt blocked');
+  if (typeof rootDir !== 'string' || !rootDir.trim()) throw new Error('Root directory must be a non-empty string');
+  const input = String(userPath ?? '');
+  if (input.includes(String.fromCharCode(0))) throw new Error('Invalid null byte in path');
+  const requestedRoot = path.resolve(rootDir);
+  fs.mkdirSync(requestedRoot, { recursive: true });
+  const root = fs.realpathSync(requestedRoot);
+  const relativeInput = input.replace(/^[/\\\\]+/, '');
+  const candidate = path.resolve(root, relativeInput);
+  if (candidate !== root && !candidate.startsWith(root + path.sep)) throw new Error('Path traversal attempt blocked');
+  let current = root;
+  for (const segment of path.relative(root, candidate).split(path.sep).filter(Boolean)) {
+    current = path.join(current, segment);
+    try {
+      if (fs.lstatSync(current).isSymbolicLink()) throw new Error('Symbolic links are not allowed in server file paths');
+    } catch (error) {
+      if (error.code === 'ENOENT') break;
+      throw error;
+    }
   }
   return candidate;
 }
