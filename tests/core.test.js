@@ -79,6 +79,13 @@ test('Docker spec enforces resource limits and builds port mappings', () => {
   assert.equal(spec.HostConfig.PortBindings['25565/tcp'][0].HostPort, '25565');
 });
 
+test('Docker spec rejects malformed images, environment, and port bindings', () => {
+  assert.throws(() => buildContainerSpec({ name: 'bad-image', image: 'alpine latest' }), /Docker image/);
+  assert.throws(() => buildContainerSpec({ name: 'bad-env', image: 'alpine:latest', env: ['INVALID'] }), /environment/);
+  assert.throws(() => buildContainerSpec({ name: 'bad-port', image: 'alpine:latest', ports: [{ container: 70000 }] }), /ports/);
+  assert.throws(() => buildContainerSpec({ name: 'bad-proto', image: 'alpine:latest', ports: [{ container: 80, protocol: 'icmp' }] }), /protocol/);
+});
+
 test('KVM domain XML escapes unsafe XML values and sets bounded resources', () => {
   const xml = buildDomainXml({ name: 'vm-safe', vcpus: 4, ramMb: 4096, diskPath: '/var/lib/libvirt/images/vm.qcow2', osType: 'windows' });
   assert.match(xml, /<vcpu placement='static'>4<\/vcpu>/);
