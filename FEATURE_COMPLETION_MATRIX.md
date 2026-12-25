@@ -12,7 +12,7 @@
 | Server Management & Lifecycle | Partial | Yes (`/servers/*`) | Schema exists | Memory store only | Not verified end-to-end | Development-only; not persistent |
 | File Manager (full ops + TAR) | Route scaffolded | Yes (`file-manager.js`) | Yes (`servers.disk_quota_gb`) | Yes | Yes (real FS E2E) | Backend & Security Complete; rich UI editor pending |
 | Live Console (WebSocket PTY) | Pending xterm.js | WS proxy config | N/A | Requires Docker/PTY | Partial | Requires live Docker daemon & `ws`/`node-pty` |
-| Docker Engine Integration | Via `/infrastructure` | Yes (`docker.js`) | Yes (`servers.container_id`) | Socket client ready | Spec unit tested | Requires live `/var/run/docker.sock` |
+| Docker Engine Integration | Via `/infrastructure` | API → signed node agent → Docker Engine | Yes (`servers.container_id`) | Pull/create/start + power/remove wired | Mock-agent E2E + spec tests | Requires live Docker socket/host validation; console PTY pending |
 | Game Server Templates (10 games) | Yes (`/marketplace`) | Yes (`/templates`) | Yes (`service_templates`) | Yes | Yes (10/10 valid) | Implemented & Tested |
 | KVM / libvirt Virtual Machines | Yes (`/vms`) | Yes (`kvm.js`) | Yes (`vm_snapshots`) | `execFile` virsh adapter | XML unit tested | Requires Linux host with `/dev/kvm` & `libvirt` |
 | Smart Resource Scheduler | Via `/infrastructure` | Yes (`scheduler/src`) | Yes (`nodes`) | Yes | Yes | Implemented & Tested |
@@ -23,5 +23,5 @@
 | Storage Backends | Yes (`/storage`) | Yes (`/storage`) | Yes (`storage_backends`) | Yes | Yes | Implemented & Tested (S3/NFS need credentials) |
 | Notifications & Webhooks | Yes (`/notifications`, `/developer`) | Yes | Yes (`notifications`, `webhooks`) | Yes | Yes | Implemented & Tested (SMTP needs credentials) |
 | Admin Control Center & Audit Logs | Yes (`/admin`) | Yes (`/admin/*`) | Yes (`audit_logs`, `system_settings`, `announcements`) | Yes | Yes | Implemented & Tested |
-| Installer & Ops Scripts | N/A | N/A | `migrate.js`, `seed.js` | Dockerfiles and installer updated | Static review only | Needs live validation |
+| Installer & Ops Scripts | N/A | N/A | `migrate.js`, `seed.js` | Ubuntu 24.04 installer, Compose, HTTP proxy | Shell syntax + Compose config CI | Needs live Ubuntu 24.04 host installation test |
 | Production deployment | N/A | N/A | N/A | API intentionally blocks `NODE_ENV=production` while storage is memory-only | Not production-tested | Blocked until persistent repository adapter is implemented |
