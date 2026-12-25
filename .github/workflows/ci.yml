@@ -22,6 +22,8 @@ jobs:
         run: npm run test:verify
       - name: Run tests
         run: npm test
+      - name: Build frontend
+        run: npm --workspace=@zy4/web run build
       - name: Check JavaScript syntax
         shell: bash
         run: |
