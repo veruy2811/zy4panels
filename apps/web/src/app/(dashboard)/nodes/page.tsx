@@ -6,6 +6,7 @@ import { apiFetch } from '@/lib/api';
 export default function NodesPage() {
   const [nodes, setNodes] = useState<any[]>([]);
   const [name, setName] = useState('');
+  const [slug, setSlug] = useState('node-primary-01');
   const [fqdn, setFqdn] = useState('');
   const [kvm, setKvm] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -18,8 +19,8 @@ export default function NodesPage() {
   async function addNode(e: React.FormEvent) {
     e.preventDefault();
     try {
-      await apiFetch('/nodes', { method: 'POST', body: JSON.stringify({ name, fqdn, supports_kvm: kvm, cpu_cores: 16, ram_total_mb: 65536, disk_total_gb: 1000 }) });
-      setName(''); setFqdn(''); load();
+      await apiFetch('/nodes', { method: 'POST', body: JSON.stringify({ name, slug, fqdn, supports_kvm: kvm, cpu_cores: 16, ram_total_mb: 65536, disk_total_gb: 1000 }) });
+      setName(''); setSlug(''); setFqdn(''); load();
     } catch (e: any) { setError(e.message); }
   }
 
@@ -32,6 +33,7 @@ export default function NodesPage() {
     <AppShell title="Node Explorer" subtitle="Register ZY4 Nexus Agent nodes, monitor health, and toggle maintenance/draining.">
       <form onSubmit={addNode} className="nexus-panel mb-6 flex flex-wrap items-center gap-3 p-4">
         <input value={name} onChange={(e) => setName(e.target.value)} required placeholder="Node name" className="rounded-xl border border-slate-700 bg-obsidian-800 px-3 py-2 text-sm text-white" />
+        <input value={slug} onChange={(e) => setSlug(e.target.value)} required placeholder="node-primary-01" className="rounded-xl border border-slate-700 bg-obsidian-800 px-3 py-2 text-sm text-white" />
         <input value={fqdn} onChange={(e) => setFqdn(e.target.value)} required placeholder="node-01.example.com" className="rounded-xl border border-slate-700 bg-obsidian-800 px-3 py-2 text-sm text-white" />
         <label className="flex items-center gap-2 text-xs text-slate-300"><input type="checkbox" checked={kvm} onChange={(e) => setKvm(e.target.checked)} /> KVM Enabled</label>
         <button className="nexus-btn-primary">Register Node</button>

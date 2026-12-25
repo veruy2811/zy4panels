@@ -361,7 +361,7 @@ function createHttpServer({ store = createMemoryStore(), db = null, dataRoot = D
         if (!body.name || !body.fqdn) return sendJson(res, 400, { error: 'name and fqdn are required' });
         const node = {
           id: store.nextId(),
-          slug: body.slug || String(body.name).toLowerCase().replace(/[^a-z0-9]+/g, '-'),
+          slug: body.slug || (store.nodes.size === 0 && process.env.AGENT_NODE_ID ? process.env.AGENT_NODE_ID : String(body.name).toLowerCase().replace(/[^a-z0-9]+/g, '-')),
           name: body.name,
           region: body.region || 'default',
           fqdn: body.fqdn,
