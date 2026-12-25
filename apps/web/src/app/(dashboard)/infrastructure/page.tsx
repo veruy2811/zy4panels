@@ -65,6 +65,7 @@ export default function InfrastructurePage() {
         <button className="nexus-btn-primary">Create Workload</button>
       </form>
       {type === 'vm' && <p className="mb-4 text-xs text-slate-400">KVM VM provisioning is not wired end-to-end yet. Container workloads can be created through the node agent.</p>}
+      {type === 'windows_workload' && <p className="mb-4 text-xs text-slate-400">Windows containers need a Windows Server node agent. The bundled agent is Linux-only in this evaluation build.</p>}
       {error && <p className="mb-4 text-sm text-nexus-rose">{error}</p>}
       <div className="grid gap-4 md:grid-cols-2">
         {servers.length === 0 && <div className="nexus-panel p-6 text-sm text-slate-400">No workloads yet. Ensure at least one online node exists in Nodes, then create a workload.</div>}

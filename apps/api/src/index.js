@@ -447,14 +447,20 @@ function createHttpServer({ store = createMemoryStore(), db = null, dataRoot = D
         };
         const node = store.nodes.get(nodeId);
         if (!node) return sendJson(res, 409, { error: 'Selected node does not exist in the control plane' });
+        if (srv.workload_type === 'vm') {
+          return sendJson(res, 501, { error: 'KVM VM provisioning is not wired end-to-end yet; use a container workload for this evaluation build' });
+        }
+        if (srv.workload_type === 'windows_workload') {
+          return sendJson(res, 501, { error: 'Windows workloads require a Windows node agent; the bundled node agent runs on Linux' });
+        }
         const template = store.templates.find((item) => item.slug === srv.template_slug);
         const image = srv.docker_image || template?.docker_image;
-        if (srv.workload_type !== 'vm' && !image) {
+        if (!image) {
           return sendJson(res, 400, { error: 'A valid Docker image is required for container workloads' });
         }
         fs.mkdirSync(path.join(dataRoot, srv.id), { recursive: true });
         try {
-          if (srv.workload_type !== 'vm') {
+          {
             const created = await callNodeAgent(node, '/v1/docker/containers', {
               name: srv.external_id,
               image,
@@ -467,8 +473,6 @@ function createHttpServer({ store = createMemoryStore(), db = null, dataRoot = D
             });
             srv.container_id = created.Id || created.id;
             srv.status = 'running';
-          } else {
-            return sendJson(res, 501, { error: 'VM creation requires the KVM provisioning workflow, which is not yet exposed by this API' });
           }
         } catch (err) {
           fs.rmSync(path.join(dataRoot, srv.id), { recursive: true, force: true });
