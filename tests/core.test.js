@@ -63,6 +63,13 @@ test('billing totals apply percentage coupon and available credit without negati
   );
 });
 
+test('rate limiter bounds memory by evicting least-recently-used client buckets', () => {
+  const limiter = new shared.RateLimiter({ windowMs: 1000, maxRequests: 2, maxBuckets: 100 });
+  for (let i = 0; i < 150; i += 1) limiter.check('client-' + i, 10);
+  assert.ok(limiter.buckets.size <= 100);
+  assert.equal(limiter.check('client-149', 11).allowed, true);
+});
+
 test('Docker spec enforces resource limits and builds port mappings', () => {
   const spec = buildContainerSpec({
     name: 'zy4-test',

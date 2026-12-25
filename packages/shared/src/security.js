@@ -149,23 +149,28 @@ function verifyTotp(secretBase32, token, windowSteps = 1, timestampMs = Date.now
  * In-memory sliding-window rate limiter (Redis-backed adapter used in clustered prod).
  */
 class RateLimiter {
-  constructor({ windowMs = 60_000, maxRequests = 120 } = {}) {
+  constructor({ windowMs = 60_000, maxRequests = 120, maxBuckets = 10_000 } = {}) {
     this.windowMs = windowMs;
     this.maxRequests = maxRequests;
+    this.maxBuckets = Math.max(100, Number(maxBuckets) || 10_000);
     this.buckets = new Map();
   }
 
   check(key, now = Date.now()) {
-    const entry = this.buckets.get(key) || [];
+    const normalizedKey = String(key || 'unknown');
+    const entry = this.buckets.get(normalizedKey) || [];
     const cutoff = now - this.windowMs;
     const recent = entry.filter((t) => t > cutoff);
     if (recent.length >= this.maxRequests) {
-      this.buckets.set(key, recent);
+      this.buckets.delete(normalizedKey);
+      this.buckets.set(normalizedKey, recent);
       const retryAfterMs = Math.max(0, recent[0] + this.windowMs - now);
       return { allowed: false, remaining: 0, retryAfterMs };
     }
     recent.push(now);
-    this.buckets.set(key, recent);
+    this.buckets.delete(normalizedKey);
+    this.buckets.set(normalizedKey, recent);
+    while (this.buckets.size > this.maxBuckets) this.buckets.delete(this.buckets.keys().next().value);
     return { allowed: true, remaining: this.maxRequests - recent.length, retryAfterMs: 0 };
   }
 }

@@ -159,7 +159,7 @@ function createHttpServer({ store = createMemoryStore(), db = null, dataRoot = D
       return res.end();
     }
 
-    const clientIp = req.headers['x-forwarded-for']?.split(',')[0]?.trim() || req.socket.remoteAddress || 'unknown';
+    const clientIp = req.headers['x-real-ip']?.trim() || req.socket.remoteAddress || 'unknown';
     const url = new URL(req.url, `http://localhost:${PORT}`);
     const p = url.pathname;
     const m = req.method;
