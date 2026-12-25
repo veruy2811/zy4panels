@@ -9,6 +9,10 @@ export default function NodesPage() {
   const [slug, setSlug] = useState('node-primary-01');
   const [fqdn, setFqdn] = useState('');
   const [kvm, setKvm] = useState(false);
+  const [agentUrl, setAgentUrl] = useState('');
+  const [cpuCores, setCpuCores] = useState('4');
+  const [ramMb, setRamMb] = useState('8192');
+  const [diskGb, setDiskGb] = useState('100');
   const [error, setError] = useState<string | null>(null);
 
   async function load() {
@@ -19,8 +23,8 @@ export default function NodesPage() {
   async function addNode(e: React.FormEvent) {
     e.preventDefault();
     try {
-      await apiFetch('/nodes', { method: 'POST', body: JSON.stringify({ name, slug, fqdn, supports_kvm: kvm, cpu_cores: 16, ram_total_mb: 65536, disk_total_gb: 1000 }) });
-      setName(''); setSlug(''); setFqdn(''); load();
+      await apiFetch('/nodes', { method: 'POST', body: JSON.stringify({ name, slug, fqdn, agent_url: agentUrl.trim() || undefined, supports_kvm: kvm, cpu_cores: Number(cpuCores), ram_total_mb: Number(ramMb), disk_total_gb: Number(diskGb) }) });
+      setName(''); setSlug(''); setFqdn(''); setAgentUrl(''); load();
     } catch (e: any) { setError(e.message); }
   }
 
@@ -30,11 +34,15 @@ export default function NodesPage() {
   }
 
   return (
-    <AppShell title="Node Explorer" subtitle="Register ZY4 Nexus Agent nodes, monitor health, and toggle maintenance/draining.">
+    <AppShell title="Node Explorer" subtitle="Register node agents, set real schedulable capacity, and monitor health. Leave Agent URL empty for the bundled local agent.">
       <form onSubmit={addNode} className="nexus-panel mb-6 flex flex-wrap items-center gap-3 p-4">
         <input value={name} onChange={(e) => setName(e.target.value)} required placeholder="Node name" className="rounded-xl border border-slate-700 bg-obsidian-800 px-3 py-2 text-sm text-white" />
         <input value={slug} onChange={(e) => setSlug(e.target.value)} required placeholder="node-primary-01" className="rounded-xl border border-slate-700 bg-obsidian-800 px-3 py-2 text-sm text-white" />
-        <input value={fqdn} onChange={(e) => setFqdn(e.target.value)} required placeholder="node-01.example.com" className="rounded-xl border border-slate-700 bg-obsidian-800 px-3 py-2 text-sm text-white" />
+        <input value={fqdn} onChange={(e) => setFqdn(e.target.value)} required placeholder="Node IP / FQDN" className="rounded-xl border border-slate-700 bg-obsidian-800 px-3 py-2 text-sm text-white" />
+        <input value={agentUrl} onChange={(e) => setAgentUrl(e.target.value)} placeholder="Agent URL (optional for bundled node)" className="min-w-64 rounded-xl border border-slate-700 bg-obsidian-800 px-3 py-2 text-sm text-white" />
+        <input type="number" min="1" max="512" value={cpuCores} onChange={(e) => setCpuCores(e.target.value)} required aria-label="CPU cores" placeholder="CPU cores" className="w-28 rounded-xl border border-slate-700 bg-obsidian-800 px-3 py-2 text-sm text-white" />
+        <input type="number" min="512" max="2097152" value={ramMb} onChange={(e) => setRamMb(e.target.value)} required aria-label="RAM MB" placeholder="RAM MB" className="w-32 rounded-xl border border-slate-700 bg-obsidian-800 px-3 py-2 text-sm text-white" />
+        <input type="number" min="1" max="1048576" value={diskGb} onChange={(e) => setDiskGb(e.target.value)} required aria-label="Disk GB" placeholder="Disk GB" className="w-28 rounded-xl border border-slate-700 bg-obsidian-800 px-3 py-2 text-sm text-white" />
         <label className="flex items-center gap-2 text-xs text-slate-300"><input type="checkbox" checked={kvm} onChange={(e) => setKvm(e.target.checked)} /> KVM Enabled</label>
         <button className="nexus-btn-primary">Register Node</button>
       </form>
