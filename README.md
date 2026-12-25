@@ -16,6 +16,11 @@ The installer installs Docker Engine and Compose, creates private secrets, prepa
 
 Open `http://SERVER-IP/` and register the first account. The first registered account receives the superadmin role.
 
+After signing in:
+1. Open **Nodes** and register the first node with slug `node-primary-01` (the bundled agent uses this ID by default). Set its FQDN to a label for the host, for example `node1.local`.
+2. Wait for the node agent heartbeat, then open **Infrastructure** and create a workload. Game Server defaults to the Minecraft container image and maps TCP port `25565`.
+3. Allow inbound TCP `80` for the panel and TCP `25565` if you want the default Minecraft server reachable. Configure HTTPS before exposing the panel publicly.
+
 Useful commands:
 
 ```bash
