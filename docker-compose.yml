@@ -15,8 +15,7 @@ services:
       interval: 10s
       timeout: 5s
       retries: 5
-    networks:
-      - zy4_internal
+    networks: [zy4_internal]
 
   redis:
     image: redis:7-alpine
@@ -30,8 +29,7 @@ services:
       interval: 10s
       timeout: 5s
       retries: 5
-    networks:
-      - zy4_internal
+    networks: [zy4_internal]
 
   api:
     build:
@@ -43,11 +41,15 @@ services:
     environment:
       DATABASE_URL: postgresql://${POSTGRES_USER:-zy4_admin}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-zy4_nexus}
       REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379/0
+      AGENT_DATA_ROOT: /var/lib/zy4-nexus/volumes
     depends_on:
       postgres:
         condition: service_healthy
       redis:
         condition: service_healthy
+    volumes:
+      - ${AGENT_DATA_ROOT:-/var/lib/zy4-nexus/volumes}:/var/lib/zy4-nexus/volumes
+      - ${AGENT_BACKUP_ROOT:-/var/lib/zy4-nexus/backups}:/var/lib/zy4-nexus/backups
     ports:
       - "127.0.0.1:${API_PORT:-4000}:4000"
     healthcheck:
@@ -55,9 +57,7 @@ services:
       interval: 15s
       timeout: 5s
       retries: 5
-    networks:
-      - zy4_internal
-      - zy4_edge
+    networks: [zy4_internal, zy4_edge]
 
   web:
     build:
@@ -72,12 +72,11 @@ services:
     ports:
       - "127.0.0.1:${WEB_PORT:-3000}:3000"
     healthcheck:
-      test: ["CMD", "wget", "-qO-", "http://localhost:3000/api/health"]
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
       interval: 20s
       timeout: 5s
       retries: 5
-    networks:
-      - zy4_edge
+    networks: [zy4_edge]
 
   node-agent:
     build:
@@ -95,25 +94,19 @@ services:
       - ${AGENT_BACKUP_ROOT:-/var/lib/zy4-nexus/backups}:/var/lib/zy4-nexus/backups
     ports:
       - "127.0.0.1:${AGENT_PORT:-8080}:8080"
-    networks:
-      - zy4_internal
+    networks: [zy4_internal]
 
   nginx:
     image: nginx:1.27-alpine
     container_name: zy4-nginx
     restart: unless-stopped
-    depends_on:
-      - web
-      - api
+    depends_on: [web, api]
     ports:
       - "80:80"
-      - "443:443"
     volumes:
       - ./infrastructure/nginx/zy4-nexus.conf:/etc/nginx/conf.d/default.conf:ro
-      - /etc/letsencrypt:/etc/letsencrypt:ro
       - zy4_certbot:/var/www/certbot:ro
-    networks:
-      - zy4_edge
+    networks: [zy4_edge]
 
 volumes:
   zy4_pgdata:

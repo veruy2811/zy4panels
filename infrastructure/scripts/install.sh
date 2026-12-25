@@ -1,67 +1,102 @@
 #!/usr/bin/env bash
-set -euo pipefail
+set -Eeuo pipefail
 
-# =============================================================================
-# ZY4 Nexus — Automated Installer for Ubuntu Server 22.04 / 24.04
-# Safe to invoke from any working directory.
-# =============================================================================
-
+# ZY4 Nexus Ubuntu 24.04 evaluation installer.
 INSTALL_DIR="/opt/zy4-nexus"
 DATA_DIR="/var/lib/zy4-nexus"
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd -- "${SCRIPT_DIR}/../.." && pwd)"
 
-if [[ $EUID -ne 0 ]]; then
-  echo "ERROR: Please run this installer as root (sudo bash install.sh)." >&2
-  exit 1
-fi
+fail() { echo "ERROR: $*" >&2; exit 1; }
+command -v apt-get >/dev/null 2>&1 || fail "This installer supports Ubuntu 24.04."
+[[ -f "$REPO_ROOT/docker-compose.yml" && -f "$REPO_ROOT/.env.example" ]] || fail "Run this script from a complete ZY4 Nexus source checkout."
+[[ $EUID -eq 0 ]] || fail "Run with sudo: sudo bash infrastructure/scripts/install.sh"
 
-if [[ ! -f "$REPO_ROOT/docker-compose.yml" || ! -f "$REPO_ROOT/.env.example" ]]; then
-  echo "ERROR: Could not locate the project root or .env.example beside this installer." >&2
-  exit 1
-fi
+. /etc/os-release
+[[ "${ID:-}" == "ubuntu" && "${VERSION_ID:-}" == "24.04" ]] || fail "Detected ${PRETTY_NAME:-unknown}. This installer currently targets Ubuntu 24.04."
 
-echo "[1/6] Installing system prerequisites..."
-apt-get update -y
-apt-get install -y ca-certificates curl gnupg openssl jq ufw
+echo "[1/7] Installing host prerequisites..."
+export DEBIAN_FRONTEND=noninteractive
+apt-get update
+apt-get install -y ca-certificates curl openssl git
 
+echo "[2/7] Installing Docker Engine and Compose plugin..."
 if ! command -v docker >/dev/null 2>&1; then
-  echo "[2/6] Installing Docker Engine..."
   curl -fsSL https://get.docker.com | sh
-  systemctl enable --now docker
-else
-  echo "[2/6] Docker already installed."
-  systemctl enable --now docker
 fi
+apt-get install -y docker-compose-plugin
+systemctl enable --now docker
+docker compose version >/dev/null || fail "Docker Compose plugin is unavailable."
 
-echo "[3/6] Creating data directories..."
-mkdir -p "$DATA_DIR/volumes" "$DATA_DIR/backups" "$INSTALL_DIR"
-chmod 750 "$DATA_DIR" "$DATA_DIR/volumes" "$DATA_DIR/backups"
-
-echo "[4/6] Installing project source..."
+echo "[3/7] Installing source to ${INSTALL_DIR}..."
+mkdir -p "$INSTALL_DIR" "$DATA_DIR/volumes" "$DATA_DIR/backups"
 if [[ "$REPO_ROOT" != "$INSTALL_DIR" ]]; then
   cp -a "$REPO_ROOT/." "$INSTALL_DIR/"
 fi
+chmod 750 "$DATA_DIR" "$DATA_DIR/volumes" "$DATA_DIR/backups"
 
+echo "[4/7] Creating environment and unique secrets..."
 if [[ ! -f "$INSTALL_DIR/.env" ]]; then
-  echo "[5/6] Generating private environment file..."
   cp "$INSTALL_DIR/.env.example" "$INSTALL_DIR/.env"
-  sed -i "s/CHANGE_ME_STRONG_RANDOM_PASSWORD/$(openssl rand -hex 24)/g" "$INSTALL_DIR/.env"
-  sed -i "s/CHANGE_ME_STRONG_REDIS_PASSWORD/$(openssl rand -hex 24)/g" "$INSTALL_DIR/.env"
-  sed -i "s/CHANGE_ME_64_HEX_CHARS_ACCESS_SECRET/$(openssl rand -hex 32)/g" "$INSTALL_DIR/.env"
-  sed -i "s/CHANGE_ME_64_HEX_CHARS_REFRESH_SECRET/$(openssl rand -hex 32)/g" "$INSTALL_DIR/.env"
-  sed -i "s/CHANGE_ME_64_HEX_CHARS_SESSION_SECRET/$(openssl rand -hex 32)/g" "$INSTALL_DIR/.env"
-  sed -i "s/CHANGE_ME_64_HEX_CHARS_CSRF_SECRET/$(openssl rand -hex 32)/g" "$INSTALL_DIR/.env"
-  sed -i "s/CHANGE_ME_64_HEX_CHARS_AES256_KEY/$(openssl rand -hex 32)/g" "$INSTALL_DIR/.env"
-  sed -i "s/CHANGE_ME_NODE_AGENT_TOKEN/$(openssl rand -hex 32)/g" "$INSTALL_DIR/.env"
-  sed -i "s/CHANGE_ME_NODE_HMAC_SECRET/$(openssl rand -hex 32)/g" "$INSTALL_DIR/.env"
+  set_secret() {
+    local key="$1" value="$2"
+    if grep -qE "^(${key})=" "$INSTALL_DIR/.env"; then
+      sed -i "s|^${key}=.*|${key}=${value}|" "$INSTALL_DIR/.env"
+    else
+      printf '%s=%s\n' "$key" "$value" >> "$INSTALL_DIR/.env"
+    fi
+  }
+  set_secret NODE_ENV development
+  set_secret APP_URL "http://localhost"
+  set_secret CORS_ORIGINS "http://localhost"
+  set_secret POSTGRES_PASSWORD "$(openssl rand -hex 32)"
+  set_secret REDIS_PASSWORD "$(openssl rand -hex 32)"
+  set_secret JWT_ACCESS_SECRET "$(openssl rand -hex 32)"
+  set_secret JWT_REFRESH_SECRET "$(openssl rand -hex 32)"
+  set_secret SESSION_SECRET "$(openssl rand -hex 32)"
+  set_secret CSRF_SECRET "$(openssl rand -hex 32)"
+  set_secret ENCRYPTION_KEY "$(openssl rand -hex 32)"
+  set_secret AGENT_TOKEN "$(openssl rand -hex 32)"
+  set_secret AGENT_HMAC_SECRET "$(openssl rand -hex 32)"
+  set_secret INITIAL_ADMIN_PASSWORD "$(openssl rand -hex 18)"
+  set_secret AGENT_DATA_ROOT "$DATA_DIR/volumes"
+  set_secret AGENT_BACKUP_ROOT "$DATA_DIR/backups"
   chmod 600 "$INSTALL_DIR/.env"
 else
-  echo "[5/6] Existing .env found; leaving it untouched."
+  echo "Existing .env found; preserving it."
 fi
 
-echo "[6/6] Source installed."
-echo "IMPORTANT: The current API still uses an in-memory application store."
-echo "Do not expose this deployment to customers or use it for production data."
-echo "PostgreSQL connectivity is not yet equivalent to PostgreSQL-backed API persistence."
-echo "See docs/KNOWN_LIMITATIONS.md before starting the stack."
+echo "[5/7] Validating Compose configuration..."
+cd "$INSTALL_DIR"
+docker compose config --quiet
+
+echo "[6/7] Building and starting ZY4 Nexus..."
+docker compose up -d --build
+
+echo "[7/7] Waiting for API and web services..."
+for attempt in $(seq 1 60); do
+  if curl -fsS http://127.0.0.1/api/v1/health >/tmp/zy4-api-health.json 2>/dev/null     && curl -fsS http://127.0.0.1/ >/dev/null 2>&1; then
+    break
+  fi
+  sleep 5
+done
+curl -fsS http://127.0.0.1/api/v1/health >/dev/null || {
+  docker compose ps
+  docker compose logs --tail=100 api web nginx
+  fail "API health check failed. See logs above."
+}
+
+PUBLIC_IP="$(curl -4fsS --max-time 5 https://api.ipify.org 2>/dev/null || true)"
+echo
+echo "=============================================================="
+echo " ZY4 Nexus containers are started."
+echo " URL: http://${PUBLIC_IP:-SERVER-IP}/"
+echo " Install directory: $INSTALL_DIR"
+echo " Logs: cd $INSTALL_DIR && docker compose logs -f"
+echo " Status: cd $INSTALL_DIR && docker compose ps"
+echo "=============================================================="
+echo "IMPORTANT: Evaluation build only. API application data is memory-only."
+echo "Do not expose this host to customers or store real customer data."
+echo "TLS is not configured by this quick installer; configure HTTPS before public use."
+echo "The first registered account becomes superadmin (use the API registration endpoint)."
+echo
