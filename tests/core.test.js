@@ -68,3 +68,40 @@ test('KVM domain XML escapes unsafe XML values and sets bounded resources', () =
   assert.match(xml, /<memory unit='KiB'>4194304<\/memory>/);
   assert.match(xml, /<clock offset='localtime'>/);
 });
+
+
+test('logout revokes the registered user session', async (t) => {
+  const previousMode = process.env.NODE_ENV;
+  const previousSecret = process.env.JWT_ACCESS_SECRET;
+  process.env.NODE_ENV = 'test';
+  process.env.JWT_ACCESS_SECRET = 'a'.repeat(64);
+  const { createHttpServer } = require('../apps/api/src');
+  const server = createHttpServer();
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  t.after(async () => {
+    await new Promise((resolve, reject) => server.close((err) => err ? reject(err) : resolve()));
+    if (previousMode === undefined) delete process.env.NODE_ENV; else process.env.NODE_ENV = previousMode;
+    if (previousSecret === undefined) delete process.env.JWT_ACCESS_SECRET; else process.env.JWT_ACCESS_SECRET = previousSecret;
+  });
+
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const registered = await fetch(`${base}/api/v1/auth/register`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ email: 'ci-admin@example.test', username: 'ci-admin', password: 'test-password-12345' }),
+  });
+  assert.equal(registered.status, 201);
+  const { access_token: token } = await registered.json();
+
+  const beforeLogout = await fetch(`${base}/api/v1/auth/me`, { headers: { authorization: `Bearer ${token}` } });
+  assert.equal(beforeLogout.status, 200);
+
+  const logout = await fetch(`${base}/api/v1/auth/logout`, {
+    method: 'POST',
+    headers: { authorization: `Bearer ${token}` },
+  });
+  assert.equal(logout.status, 200);
+
+  const afterLogout = await fetch(`${base}/api/v1/auth/me`, { headers: { authorization: `Bearer ${token}` } });
+  assert.equal(afterLogout.status, 401);
+});
