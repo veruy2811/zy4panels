@@ -76,7 +76,7 @@ fi
 ensure_default() {
   local key="$1" value="$2"
   if ! grep -qE "^(${key})=" "$INSTALL_DIR/.env"; then
-    printf '%s=%s\\n' "$key" "$value" >> "$INSTALL_DIR/.env"
+    printf '%s=%s\n' "$key" "$value" >> "$INSTALL_DIR/.env"
   fi
 }
 ensure_default NODE_AGENT_URL "http://node-agent:8080"
