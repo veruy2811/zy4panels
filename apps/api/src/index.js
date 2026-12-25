@@ -120,6 +120,10 @@ function createHttpServer({ store = createMemoryStore(), db = null, dataRoot = D
     }
     const payload = verifyAccessToken(token);
     if (!payload) return null;
+    if (payload.sid) {
+      const session = store.sessions.get(payload.sid);
+      if (!session || session.revoked_at) return null;
+    }
     return store.users.get(payload.sub) || null;
   }
 
@@ -232,9 +236,11 @@ function createHttpServer({ store = createMemoryStore(), db = null, dataRoot = D
           created_at: new Date().toISOString(),
         };
         store.users.set(user.id, user);
+        const sessionId = store.nextId();
+        store.sessions.set(sessionId, { id: sessionId, user_id: user.id, ip: clientIp, user_agent: req.headers['user-agent'] || '', created_at: new Date().toISOString(), revoked_at: null });
         recordAudit(store, { actor: user, action: 'user.registered', resource_type: 'user', resource_id: user.id, ip: clientIp });
-        const token = signAccessToken({ sub: user.id, role: user.role, email: user.email });
-        return sendJson(res, 201, { user: sanitizeUser(user), access_token: token });
+        const token = signAccessToken({ sub: user.id, role: user.role, email: user.email, sid: sessionId });
+        return sendJson(res, 201, { user: sanitizeUser(user), access_token: token, session_id: sessionId });
       }
 
       if (p === '/api/v1/auth/login' && m === 'POST') {
