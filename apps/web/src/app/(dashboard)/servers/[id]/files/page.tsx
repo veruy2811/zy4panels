@@ -191,7 +191,7 @@ export default function ServerFilesPage() {
     try {
       const result = await apiFetch<{ archive: string; size_bytes: number }>(`/servers/${serverId}/files/archive`, {
         method: 'POST',
-        body: JSON.stringify({ archive_path: archivePath, sources: entries.map((entry) => entry.name) }),
+        body: JSON.stringify({ archive_path: archivePath, sources: entries.map((entry) => currentPath === '.' ? entry.name : `${currentPath}/${entry.name}`) }),
       });
       await load(currentPath);
       setError(`Archive created: ${result.archive}`);
