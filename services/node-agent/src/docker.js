@@ -82,7 +82,7 @@ function buildContainerSpec({ name, image, env = [], cmd = [], cpuLimitPct = 100
     Tty: true,
     OpenStdin: true,
     ExposedPorts: exposedPorts,
-    User: '1000:1000',
+    User: '1000:10001',
     HostConfig: {
       Memory: Math.max(128, Number(ramLimitMb)) * 1024 * 1024,
       NanoCpus: Math.floor((Math.max(10, Number(cpuLimitPct)) / 100) * 1e9),

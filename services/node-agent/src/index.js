@@ -79,7 +79,8 @@ function startAgentServer() {
             return sendJson(res, 400, { error: 'Container volume path is outside the node data root' });
           }
           fs.mkdirSync(volumePath, { recursive: true });
-          fs.chownSync(volumePath, 1000, 1000);
+          fs.chownSync(volumePath, 1000, 10001);
+          fs.chmodSync(volumePath, 0o2770);
         }
         await docker.pullImage(body.json.image);
         const spec = buildContainerSpec(body.json);
