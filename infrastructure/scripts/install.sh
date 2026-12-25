@@ -31,7 +31,9 @@ docker compose version >/dev/null || fail "Docker Compose plugin is unavailable.
 echo "[3/7] Installing source to ${INSTALL_DIR}..."
 mkdir -p "$INSTALL_DIR" "$DATA_DIR/volumes" "$DATA_DIR/backups"
 if [[ "$REPO_ROOT" != "$INSTALL_DIR" ]]; then
-  cp -a "$REPO_ROOT/." "$INSTALL_DIR/"
+  tar --exclude='./.env' --exclude='./.git' --exclude='node_modules' --exclude='*/node_modules' \
+      --exclude='.next' --exclude='*/.next' --exclude='dist' --exclude='*/dist' \
+      -cf - -C "$REPO_ROOT" . | tar -xf - -C "$INSTALL_DIR"
 fi
 chown -R 10001:10001 "$DATA_DIR"
 chmod 750 "$DATA_DIR" "$DATA_DIR/volumes" "$DATA_DIR/backups"
