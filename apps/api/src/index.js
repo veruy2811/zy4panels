@@ -75,7 +75,7 @@ function readJson(req) {
 
 
 async function callNodeAgent(node, route, payload = {}) {
-  const baseUrl = String(node?.agent_url || process.env.NODE_AGENT_URL || (node?.fqdn ? `http://${node.fqdn}:${node.agent_port || 8080}` : '')).replace(/\\/$/, '');
+  const baseUrl = String(node?.agent_url || process.env.NODE_AGENT_URL || (node?.fqdn ? `http://${node.fqdn}:${node.agent_port || 8080}` : '')).replace(/\/$/, '');
   const secret = process.env.AGENT_HMAC_SECRET || '';
   if (!baseUrl || !secret) throw new Error('Node agent URL or HMAC secret is not configured');
   const body = JSON.stringify(payload);
