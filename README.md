@@ -28,7 +28,7 @@ zy4-nexus/
 └── tests/                # Runnable Node.js built-in test suite
 ```
 
-## Quick Start (Ubuntu Server 22.04 / 24.04)
+## Development Evaluation Only (Ubuntu Server 22.04 / 24.04)
 
 ```bash
 sudo bash infrastructure/scripts/install.sh
@@ -36,6 +36,10 @@ sudo nano /opt/zy4-nexus/.env
 cd /opt/zy4-nexus && sudo docker compose up -d --build
 sudo docker compose exec api node packages/database/src/seed.js
 ```
+
+**Important:** this is currently a development evaluation build, not a production hosting panel. The API stores application state in memory; a PostgreSQL connection check does not persist API data. The API now refuses to start with `NODE_ENV=production` until a real PostgreSQL repository adapter is implemented. Do not expose this build to customers or use it for real hosting workloads.
+
+See `docs/PRODUCTION_READINESS.md` for the release blockers and acceptance checklist.
 
 ## Running Tests Locally
 
