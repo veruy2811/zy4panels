@@ -1,0 +1,69 @@
+{
+  "slug": "rust",
+  "name": "Rust Dedicated Server",
+  "category": "game",
+  "description": "Facepunch Rust dedicated server with RCON and procedural map parameters.",
+  "docker_image": "steamcmd/steamcmd:latest",
+  "startup_command": "./RustDedicated -batchmode +server.port {{SERVER_PORT}} +rcon.port {{RCON_PORT}} +server.worldsize {{WORLD_SIZE}} +server.seed {{WORLD_SEED}} +server.maxplayers {{MAX_PLAYERS}}",
+  "stop_command": "quit",
+  "install_script": "steamcmd +force_install_dir /home/container +login anonymous +app_update 258550 validate +quit",
+  "health_check": {
+    "type": "tcp",
+    "port_env": "RCON_PORT",
+    "interval_sec": 45
+  },
+  "default_ports": [
+    {
+      "name": "game",
+      "container": 28015,
+      "protocol": "udp"
+    },
+    {
+      "name": "rcon",
+      "container": 28016,
+      "protocol": "tcp"
+    }
+  ],
+  "env_schema": [
+    {
+      "key": "SERVER_PORT",
+      "label": "Game Port",
+      "default": "28015",
+      "required": true
+    },
+    {
+      "key": "RCON_PORT",
+      "label": "RCON Port",
+      "default": "28016",
+      "required": true
+    },
+    {
+      "key": "WORLD_SIZE",
+      "label": "World Size",
+      "default": "3500",
+      "required": true
+    },
+    {
+      "key": "WORLD_SEED",
+      "label": "World Seed",
+      "default": "12345",
+      "required": true
+    },
+    {
+      "key": "MAX_PLAYERS",
+      "label": "Max Players",
+      "default": "100",
+      "required": true
+    }
+  ],
+  "versions": [
+    "latest"
+  ],
+  "backup_paths": [
+    "server/rust"
+  ],
+  "min_cpu_cores": 4,
+  "min_ram_mb": 8192,
+  "min_disk_gb": 25,
+  "version_tag": "1.0.0"
+}

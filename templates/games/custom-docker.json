@@ -1,0 +1,45 @@
+{
+  "slug": "custom-docker",
+  "name": "Custom Docker Workload",
+  "category": "custom",
+  "description": "Bring-your-own Docker image for custom game servers, Discord bots, APIs, or services.",
+  "docker_image": "alpine:3.20",
+  "startup_command": "{{STARTUP_CMD}}",
+  "stop_command": "exit",
+  "install_script": "",
+  "health_check": {
+    "type": "process",
+    "interval_sec": 30
+  },
+  "default_ports": [
+    {
+      "name": "http",
+      "container": 8080,
+      "protocol": "tcp"
+    }
+  ],
+  "env_schema": [
+    {
+      "key": "CUSTOM_IMAGE",
+      "label": "Docker Image",
+      "default": "alpine:3.20",
+      "required": true
+    },
+    {
+      "key": "STARTUP_CMD",
+      "label": "Entrypoint / Cmd",
+      "default": "sh -c 'sleep infinity'",
+      "required": true
+    }
+  ],
+  "versions": [
+    "custom"
+  ],
+  "backup_paths": [
+    "data"
+  ],
+  "min_cpu_cores": 1,
+  "min_ram_mb": 512,
+  "min_disk_gb": 5,
+  "version_tag": "1.0.0"
+}

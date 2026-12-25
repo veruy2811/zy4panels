@@ -1,0 +1,65 @@
+{
+  "slug": "minecraft-java",
+  "name": "Minecraft Java Edition",
+  "category": "game",
+  "description": "Paper/Vanilla/Purpur Minecraft Java server with configurable JVM flags and EULA.",
+  "docker_image": "eclipse-temurin:21-jre-alpine",
+  "startup_command": "java -Xms128M -XX:MaxRAMPercentage=85.0 -jar {{SERVER_JARFILE}} nogui",
+  "stop_command": "stop",
+  "install_script": "curl -fsSL -o {{SERVER_JARFILE}} \"https://api.papermc.io/v2/projects/paper/versions/{{MINECRAFT_VERSION}}/builds/latest/downloads/paper.jar\"",
+  "health_check": {
+    "type": "tcp",
+    "port_env": "SERVER_PORT",
+    "interval_sec": 30
+  },
+  "default_ports": [
+    {
+      "name": "game",
+      "container": 25565,
+      "protocol": "tcp"
+    }
+  ],
+  "env_schema": [
+    {
+      "key": "SERVER_JARFILE",
+      "label": "Server JAR",
+      "default": "server.jar",
+      "required": true
+    },
+    {
+      "key": "MINECRAFT_VERSION",
+      "label": "MC Version",
+      "default": "1.21.4",
+      "required": true
+    },
+    {
+      "key": "SERVER_PORT",
+      "label": "Port",
+      "default": "25565",
+      "required": true
+    },
+    {
+      "key": "EULA",
+      "label": "Accept EULA",
+      "default": "true",
+      "required": true
+    }
+  ],
+  "versions": [
+    "1.21.4",
+    "1.21.1",
+    "1.20.6",
+    "1.19.4"
+  ],
+  "backup_paths": [
+    "world",
+    "world_nether",
+    "world_the_end",
+    "plugins",
+    "server.properties"
+  ],
+  "min_cpu_cores": 2,
+  "min_ram_mb": 2048,
+  "min_disk_gb": 10,
+  "version_tag": "1.0.0"
+}

@@ -1,0 +1,46 @@
+{
+  "slug": "palworld",
+  "name": "Palworld Dedicated Server",
+  "category": "game",
+  "description": "Palworld dedicated server via SteamCMD (App ID 2394010).",
+  "docker_image": "steamcmd/steamcmd:latest",
+  "startup_command": "./PalServer.sh -port={{SERVER_PORT}} -players={{MAX_PLAYERS}} -useperfthreads -NoAsyncLoadingThread -UseMultithreadForDS",
+  "stop_command": "Shutdown 10 Server shutting down",
+  "install_script": "steamcmd +force_install_dir /home/container +login anonymous +app_update 2394010 validate +quit",
+  "health_check": {
+    "type": "udp",
+    "port_env": "SERVER_PORT",
+    "interval_sec": 45
+  },
+  "default_ports": [
+    {
+      "name": "game",
+      "container": 8211,
+      "protocol": "udp"
+    }
+  ],
+  "env_schema": [
+    {
+      "key": "SERVER_PORT",
+      "label": "Port",
+      "default": "8211",
+      "required": true
+    },
+    {
+      "key": "MAX_PLAYERS",
+      "label": "Max Players",
+      "default": "32",
+      "required": true
+    }
+  ],
+  "versions": [
+    "latest"
+  ],
+  "backup_paths": [
+    "Pal/Saved"
+  ],
+  "min_cpu_cores": 4,
+  "min_ram_mb": 16384,
+  "min_disk_gb": 30,
+  "version_tag": "1.0.0"
+}

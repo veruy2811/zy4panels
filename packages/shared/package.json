@@ -1,0 +1,12 @@
+{
+  "name": "@zy4/shared",
+  "version": "1.0.0",
+  "private": true,
+  "main": "./src/index.js",
+  "exports": {
+    ".": "./src/index.js",
+    "./security": "./src/security.js",
+    "./rbac": "./src/rbac.js",
+    "./validation": "./src/validation.js"
+  }
+}

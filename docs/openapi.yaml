@@ -1,0 +1,54 @@
+openapi: 3.1.0
+info:
+  title: ZY4 Nexus API
+  version: 1.0.0
+  description: Next-generation unified hosting control plane REST API.
+servers:
+  - url: https://panel.example.com/api/v1
+paths:
+  /health:
+    get:
+      summary: Platform health status
+      responses:
+        "200":
+          description: OK
+  /auth/register:
+    post:
+      summary: Register a new customer account (Argon2id hashing)
+      responses:
+        "201":
+          description: User created
+        "400":
+          description: Validation error
+  /scheduler/recommend:
+    post:
+      summary: Smart Resource Scheduler node placement recommendation
+      responses:
+        "200":
+          description: Scored candidate nodes and rejected reasons
+  /analytics/forecast:
+    post:
+      summary: Linear-regression capacity exhaustion projection
+      responses:
+        "200":
+          description: Forecast summary with slope and hours to exhaustion
+  /servers:
+    post:
+      summary: Create a new game server, container, or VM workload
+      responses:
+        "201":
+          description: Server created
+  /billing/checkout:
+    post:
+      summary: Start payment checkout (returns 503 when payment provider is unconfigured)
+      responses:
+        "503":
+          description: Payment provider unconfigured
+  /internal/agent/heartbeat:
+    post:
+      summary: HMAC-SHA256 signed heartbeat from ZY4 Nexus Node Agent
+      responses:
+        "200":
+          description: Heartbeat accepted
+        "401":
+          description: Invalid or expired HMAC signature

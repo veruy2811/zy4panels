@@ -1,0 +1,13 @@
+{
+  "name": "@zy4/node-agent",
+  "version": "1.0.0",
+  "private": true,
+  "main": "./src/index.js",
+  "scripts": {
+    "start": "node src/index.js",
+    "dev": "node --watch src/index.js"
+  },
+  "dependencies": {
+    "@zy4/shared": "workspace:*"
+  }
+}

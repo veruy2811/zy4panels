@@ -1,0 +1,66 @@
+{
+  "slug": "fivem",
+  "name": "FiveM (GTA V RP)",
+  "category": "game",
+  "description": "Cfx.re FiveM dedicated server with txAdmin support and custom artifact selection.",
+  "docker_image": "debian:bookworm-slim",
+  "startup_command": "./alpine/opt/cfx-server/ld-musl-x86_64.so.1 --library-path ./alpine/usr/lib/v8/:./alpine/lib/ ./alpine/opt/cfx-server/FXServer +set citizen_dir ./alpine/opt/cfx-server/citizen/ +exec server.cfg",
+  "stop_command": "quit",
+  "install_script": "echo 'Fetch requested FXServer artifact from runtime.fivem.net'",
+  "health_check": {
+    "type": "tcp",
+    "port_env": "TXADMIN_PORT",
+    "interval_sec": 30
+  },
+  "default_ports": [
+    {
+      "name": "game_tcp",
+      "container": 30120,
+      "protocol": "tcp"
+    },
+    {
+      "name": "game_udp",
+      "container": 30120,
+      "protocol": "udp"
+    },
+    {
+      "name": "txadmin",
+      "container": 40120,
+      "protocol": "tcp"
+    }
+  ],
+  "env_schema": [
+    {
+      "key": "FIVEM_LICENSE",
+      "label": "Cfx.re License Key",
+      "default": "",
+      "required": true,
+      "secret": true
+    },
+    {
+      "key": "TXADMIN_PORT",
+      "label": "txAdmin Port",
+      "default": "40120",
+      "required": true
+    },
+    {
+      "key": "MAX_PLAYERS",
+      "label": "Max Players",
+      "default": "48",
+      "required": true
+    }
+  ],
+  "versions": [
+    "recommended",
+    "latest"
+  ],
+  "backup_paths": [
+    "resources",
+    "server.cfg",
+    "txData"
+  ],
+  "min_cpu_cores": 2,
+  "min_ram_mb": 4096,
+  "min_disk_gb": 20,
+  "version_tag": "1.0.0"
+}

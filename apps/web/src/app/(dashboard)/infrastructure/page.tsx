@@ -1,0 +1,67 @@
+'use client';
+import { useEffect, useState } from 'react';
+import { AppShell } from '@/components/layout/AppShell';
+import { apiFetch } from '@/lib/api';
+
+export default function InfrastructurePage() {
+  const [servers, setServers] = useState<any[]>([]);
+  const [error, setError] = useState<string | null>(null);
+  const [name, setName] = useState('');
+  const [type, setType] = useState('game');
+
+  async function load() {
+    try {
+      const data = await apiFetch<{ servers: any[] }>('/servers');
+      setServers(data.servers);
+      setError(null);
+    } catch (e: any) { setError(e.message); }
+  }
+  useEffect(() => { load(); }, []);
+
+  async function createServer(e: React.FormEvent) {
+    e.preventDefault();
+    try {
+      await apiFetch('/servers', { method: 'POST', body: JSON.stringify({ name, workload_type: type, cpu_limit_pct: 200, ram_limit_mb: 2048, disk_quota_gb: 20 }) });
+      setName('');
+      load();
+    } catch (e: any) { setError(e.message); }
+  }
+
+  async function power(id: string, action: string) {
+    await apiFetch(`/servers/${id}/power`, { method: 'POST', body: JSON.stringify({ action }) }).catch((e) => setError(e.message));
+    load();
+  }
+
+  return (
+    <AppShell title="Unified Infrastructure" subtitle="Manage game servers, containers, Windows workloads, and KVM VMs in one view.">
+      <form onSubmit={createServer} className="nexus-panel mb-6 flex flex-wrap gap-3 p-4">
+        <input value={name} onChange={(e) => setName(e.target.value)} required placeholder="Workload name" className="flex-1 rounded-xl border border-slate-700 bg-obsidian-800 px-3 py-2 text-sm text-white" />
+        <select value={type} onChange={(e) => setType(e.target.value)} className="rounded-xl border border-slate-700 bg-obsidian-800 px-3 py-2 text-sm text-white">
+          <option value="game">Game Server</option>
+          <option value="linux_container">Linux Container</option>
+          <option value="windows_workload">Windows Workload</option>
+          <option value="vm">KVM Virtual Machine</option>
+        </select>
+        <button className="nexus-btn-primary">Create Workload</button>
+      </form>
+      {error && <p className="mb-4 text-sm text-nexus-rose">{error}</p>}
+      <div className="grid gap-4 md:grid-cols-2">
+        {servers.length === 0 && <div className="nexus-panel p-6 text-sm text-slate-400">No workloads yet. Ensure at least one online node exists in Nodes, then create a workload.</div>}
+        {servers.map((s) => (
+          <div key={s.id} className="nexus-panel p-5">
+            <div className="flex items-center justify-between">
+              <h3 className="font-semibold text-white">{s.name}</h3>
+              <span className="rounded-full bg-obsidian-800 px-2.5 py-0.5 font-mono text-xs text-nexus-cyan">{s.status}</span>
+            </div>
+            <p className="mt-1 text-xs text-slate-400">{s.workload_type} • {s.cpu_limit_pct}% CPU • {s.ram_limit_mb} MB RAM • {s.disk_quota_gb} GB Disk</p>
+            <div className="mt-4 flex flex-wrap gap-2">
+              {['start', 'restart', 'stop', 'force_stop'].map((act) => (
+                <button key={act} onClick={() => power(s.id, act)} className="rounded-lg border border-slate-700 px-3 py-1 text-xs text-slate-200 hover:border-nexus-cyan">{act}</button>
+              ))}
+            </div>
+          </div>
+        ))}
+      </div>
+    </AppShell>
+  );
+}

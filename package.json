@@ -1,0 +1,38 @@
+{
+  "name": "zy4-nexus",
+  "version": "1.0.0",
+  "private": true,
+  "description": "ZY4 Nexus — Next-Generation Unified Hosting Control Platform",
+  "engines": {
+    "node": ">=18.17.0",
+    "npm": ">=9.0.0"
+  },
+  "workspaces": [
+    "apps/*",
+    "services/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "dev:api": "npm --workspace=@zy4/api run dev",
+    "dev:web": "npm --workspace=@zy4/web run dev",
+    "dev:agent": "npm --workspace=@zy4/node-agent run dev",
+    "build": "npm --workspaces --if-present run build",
+    "typecheck": "npm --workspaces --if-present run typecheck",
+    "lint": "npm --workspaces --if-present run lint",
+    "db:migrate": "node packages/database/src/migrate.js",
+    "db:seed": "node packages/database/src/seed.js",
+    "test": "node --test tests/*.test.js",
+    "test:verify": "node tests/verify-manifests.js"
+  },
+  "keywords": [
+    "hosting",
+    "control-panel",
+    "game-servers",
+    "docker",
+    "kvm",
+    "libvirt",
+    "orchestration",
+    "zy4-nexus"
+  ],
+  "license": "Proprietary"
+}

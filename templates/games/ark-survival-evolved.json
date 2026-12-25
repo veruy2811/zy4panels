@@ -1,0 +1,62 @@
+{
+  "slug": "ark-survival-evolved",
+  "name": "ARK: Survival Evolved",
+  "category": "game",
+  "description": "SteamCMD-based ARK dedicated server with cluster and map selection.",
+  "docker_image": "steamcmd/steamcmd:latest",
+  "startup_command": "./ShooterGame/Binaries/Linux/ShooterGameServer {{ARK_MAP}}?listen?Port={{SERVER_PORT}}?QueryPort={{QUERY_PORT}} -server -log",
+  "stop_command": "saveworld",
+  "install_script": "steamcmd +force_install_dir /home/container +login anonymous +app_update 376030 validate +quit",
+  "health_check": {
+    "type": "udp",
+    "port_env": "QUERY_PORT",
+    "interval_sec": 60
+  },
+  "default_ports": [
+    {
+      "name": "game",
+      "container": 7777,
+      "protocol": "udp"
+    },
+    {
+      "name": "peer",
+      "container": 7778,
+      "protocol": "udp"
+    },
+    {
+      "name": "query",
+      "container": 27015,
+      "protocol": "udp"
+    }
+  ],
+  "env_schema": [
+    {
+      "key": "ARK_MAP",
+      "label": "Map Name",
+      "default": "TheIsland",
+      "required": true
+    },
+    {
+      "key": "SERVER_PORT",
+      "label": "Game Port",
+      "default": "7777",
+      "required": true
+    },
+    {
+      "key": "QUERY_PORT",
+      "label": "Query Port",
+      "default": "27015",
+      "required": true
+    }
+  ],
+  "versions": [
+    "latest"
+  ],
+  "backup_paths": [
+    "ShooterGame/Saved"
+  ],
+  "min_cpu_cores": 4,
+  "min_ram_mb": 8192,
+  "min_disk_gb": 45,
+  "version_tag": "1.0.0"
+}

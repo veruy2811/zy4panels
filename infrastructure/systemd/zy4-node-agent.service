@@ -1,0 +1,18 @@
+[Unit]
+Description=ZY4 Nexus Node Agent Daemon
+After=network-online.target docker.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+EnvironmentFile=/etc/zy4-nexus/agent.env
+WorkingDirectory=/opt/zy4-nexus
+ExecStart=/usr/bin/node /opt/zy4-nexus/services/node-agent/src/index.js
+Restart=always
+RestartSec=5
+NoNewPrivileges=true
+ProtectSystem=strict
+ReadWritePaths=/var/lib/zy4-nexus /var/run/docker.sock
+
+[Install]
+WantedBy=multi-user.target

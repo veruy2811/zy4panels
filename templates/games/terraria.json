@@ -1,0 +1,54 @@
+{
+  "slug": "terraria",
+  "name": "Terraria Dedicated Server",
+  "category": "game",
+  "description": "Vanilla or tModLoader Terraria dedicated server.",
+  "docker_image": "debian:bookworm-slim",
+  "startup_command": "./TerrariaServer.bin.x86_64 -config serverconfig.txt -port {{SERVER_PORT}}",
+  "stop_command": "exit",
+  "install_script": "echo 'Install Terraria server archive into volume'",
+  "health_check": {
+    "type": "tcp",
+    "port_env": "SERVER_PORT",
+    "interval_sec": 30
+  },
+  "default_ports": [
+    {
+      "name": "game",
+      "container": 7777,
+      "protocol": "tcp"
+    }
+  ],
+  "env_schema": [
+    {
+      "key": "SERVER_PORT",
+      "label": "Port",
+      "default": "7777",
+      "required": true
+    },
+    {
+      "key": "WORLD_NAME",
+      "label": "World Name",
+      "default": "ZY4World",
+      "required": true
+    },
+    {
+      "key": "MAX_PLAYERS",
+      "label": "Max Players",
+      "default": "16",
+      "required": true
+    }
+  ],
+  "versions": [
+    "1.4.4.9",
+    "tModLoader"
+  ],
+  "backup_paths": [
+    "worlds",
+    "serverconfig.txt"
+  ],
+  "min_cpu_cores": 1,
+  "min_ram_mb": 1024,
+  "min_disk_gb": 5,
+  "version_tag": "1.0.0"
+}

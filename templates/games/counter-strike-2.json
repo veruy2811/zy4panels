@@ -1,0 +1,65 @@
+{
+  "slug": "counter-strike-2",
+  "name": "Counter-Strike 2",
+  "category": "game",
+  "description": "Official CS2 dedicated server powered by SteamCMD (App ID 730).",
+  "docker_image": "steamcmd/steamcmd:latest",
+  "startup_command": "./game/bin/linuxsteamrt64/cs2 -dedicated -port {{SERVER_PORT}} +map {{DEFAULT_MAP}} +maxplayers {{MAX_PLAYERS}} +sv_setsteamaccount {{GSLT_TOKEN}}",
+  "stop_command": "quit",
+  "install_script": "steamcmd +force_install_dir /home/container +login anonymous +app_update 730 validate +quit",
+  "health_check": {
+    "type": "udp",
+    "port_env": "SERVER_PORT",
+    "interval_sec": 30
+  },
+  "default_ports": [
+    {
+      "name": "game_udp",
+      "container": 27015,
+      "protocol": "udp"
+    },
+    {
+      "name": "game_tcp",
+      "container": 27015,
+      "protocol": "tcp"
+    }
+  ],
+  "env_schema": [
+    {
+      "key": "SERVER_PORT",
+      "label": "Port",
+      "default": "27015",
+      "required": true
+    },
+    {
+      "key": "DEFAULT_MAP",
+      "label": "Starting Map",
+      "default": "de_mirage",
+      "required": true
+    },
+    {
+      "key": "MAX_PLAYERS",
+      "label": "Max Players",
+      "default": "16",
+      "required": true
+    },
+    {
+      "key": "GSLT_TOKEN",
+      "label": "Steam GSLT Token",
+      "default": "",
+      "required": false,
+      "secret": true
+    }
+  ],
+  "versions": [
+    "latest"
+  ],
+  "backup_paths": [
+    "game/csgo/cfg",
+    "game/csgo/addons"
+  ],
+  "min_cpu_cores": 2,
+  "min_ram_mb": 4096,
+  "min_disk_gb": 40,
+  "version_tag": "1.0.0"
+}

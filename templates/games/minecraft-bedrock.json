@@ -1,0 +1,60 @@
+{
+  "slug": "minecraft-bedrock",
+  "name": "Minecraft Bedrock Edition",
+  "category": "game",
+  "description": "Official Bedrock Dedicated Server for cross-platform mobile, console, and Windows play.",
+  "docker_image": "debian:bookworm-slim",
+  "startup_command": "LD_LIBRARY_PATH=. ./bedrock_server",
+  "stop_command": "stop",
+  "install_script": "echo 'Download official Bedrock archive from minecraft.net into volume'",
+  "health_check": {
+    "type": "udp",
+    "port_env": "SERVER_PORT",
+    "interval_sec": 30
+  },
+  "default_ports": [
+    {
+      "name": "game_v4",
+      "container": 19132,
+      "protocol": "udp"
+    },
+    {
+      "name": "game_v6",
+      "container": 19133,
+      "protocol": "udp"
+    }
+  ],
+  "env_schema": [
+    {
+      "key": "SERVER_PORT",
+      "label": "IPv4 Port",
+      "default": "19132",
+      "required": true
+    },
+    {
+      "key": "GAMEMODE",
+      "label": "Gamemode",
+      "default": "survival",
+      "required": true
+    },
+    {
+      "key": "DIFFICULTY",
+      "label": "Difficulty",
+      "default": "normal",
+      "required": true
+    }
+  ],
+  "versions": [
+    "latest",
+    "1.21.x"
+  ],
+  "backup_paths": [
+    "worlds",
+    "server.properties",
+    "allowlist.json"
+  ],
+  "min_cpu_cores": 1,
+  "min_ram_mb": 1024,
+  "min_disk_gb": 5,
+  "version_tag": "1.0.0"
+}

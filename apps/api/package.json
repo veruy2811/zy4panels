@@ -1,0 +1,20 @@
+{
+  "name": "@zy4/api",
+  "version": "1.0.0",
+  "private": true,
+  "main": "./src/index.js",
+  "scripts": {
+    "start": "node src/index.js",
+    "dev": "node --watch src/index.js"
+  },
+  "dependencies": {
+    "@zy4/shared": "workspace:*",
+    "@zy4/scheduler": "workspace:*",
+    "@zy4/automation": "workspace:*",
+    "@zy4/billing": "workspace:*",
+    "argon2": "^0.41.1",
+    "pg": "^8.13.1",
+    "redis": "^4.7.0",
+    "ws": "^8.18.0"
+  }
+}

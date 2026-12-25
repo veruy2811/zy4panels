@@ -1,0 +1,52 @@
+{
+  "slug": "generic-steamcmd",
+  "name": "Generic SteamCMD Server",
+  "category": "game",
+  "description": "Flexible template for any SteamCMD-hosted dedicated game server.",
+  "docker_image": "steamcmd/steamcmd:latest",
+  "startup_command": "{{STARTUP_CMD}}",
+  "stop_command": "quit",
+  "install_script": "steamcmd +force_install_dir /home/container +login anonymous +app_update {{STEAM_APP_ID}} validate +quit",
+  "health_check": {
+    "type": "tcp",
+    "port_env": "SERVER_PORT",
+    "interval_sec": 60
+  },
+  "default_ports": [
+    {
+      "name": "primary",
+      "container": 27015,
+      "protocol": "udp"
+    }
+  ],
+  "env_schema": [
+    {
+      "key": "STEAM_APP_ID",
+      "label": "Steam App ID",
+      "default": "",
+      "required": true
+    },
+    {
+      "key": "STARTUP_CMD",
+      "label": "Startup Command",
+      "default": "./start.sh",
+      "required": true
+    },
+    {
+      "key": "SERVER_PORT",
+      "label": "Primary Port",
+      "default": "27015",
+      "required": true
+    }
+  ],
+  "versions": [
+    "custom"
+  ],
+  "backup_paths": [
+    "."
+  ],
+  "min_cpu_cores": 2,
+  "min_ram_mb": 2048,
+  "min_disk_gb": 20,
+  "version_tag": "1.0.0"
+}
