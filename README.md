@@ -35,7 +35,7 @@ docker compose down
 
 This installer currently deploys an **evaluation build**, not a production hosting panel. API application entities are still stored in process memory; PostgreSQL is not yet the API's persistence layer. API data can be lost on restart. Do not expose this build to customers or store real customer data. The quick installer uses HTTP only; configure TLS before public use.
 
-Payment gateway credentials, SMTP, object storage, and KVM hardware support require additional configuration. See `docs/PRODUCTION_READINESS.md` and `docs/KNOWN_LIMITATIONS.md`.
+The current host-evaluation path covers Linux Docker containers, basic file management, and read-only container logs. KVM VM provisioning, Windows workloads, interactive PTY/WebSocket console, full customer billing/payment, SMTP, and S3 backup workflows are not complete. See `docs/PRODUCTION_READINESS.md` and `docs/KNOWN_LIMITATIONS.md` before testing those areas.
 
 ## Development checks
 
