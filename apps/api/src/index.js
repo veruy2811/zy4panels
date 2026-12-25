@@ -74,7 +74,7 @@ function readJson(req) {
 }
 
 
-async function callNodeAgent(node, route, payload = {}) {
+async function callNodeAgent(node, route, payload = {}, timeoutMs = 60_000) {
   const baseUrl = String(node?.agent_url || process.env.NODE_AGENT_URL || (node?.fqdn ? `http://${node.fqdn}:${node.agent_port || 8080}` : '')).replace(/\/$/, '');
   const secret = process.env.AGENT_HMAC_SECRET || '';
   if (!baseUrl || !secret) throw new Error('Node agent URL or HMAC secret is not configured');
@@ -89,7 +89,7 @@ async function callNodeAgent(node, route, payload = {}) {
       'x-zy4-signature': signature,
     },
     body,
-    signal: AbortSignal.timeout(60_000),
+    signal: AbortSignal.timeout(timeoutMs),
   });
   const result = await response.json().catch(() => ({}));
   if (!response.ok) throw new Error(result.error || `Node agent request failed (${response.status})`);
@@ -470,7 +470,7 @@ function createHttpServer({ store = createMemoryStore(), db = null, dataRoot = D
               ramLimitMb: srv.ram_limit_mb,
               volumeHostPath: path.join(dataRoot, srv.id),
               ports: Array.isArray(body.ports) ? body.ports : [],
-            });
+            }, 15 * 60_000);
             srv.container_id = created.Id || created.id;
             srv.status = 'running';
           }
