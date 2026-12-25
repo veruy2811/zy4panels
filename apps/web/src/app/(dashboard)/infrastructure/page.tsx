@@ -29,7 +29,7 @@ export default function InfrastructurePage() {
         workload_type: type,
         docker_image: type === 'vm' ? undefined : image,
         startup_command: startup,
-        env_vars: type === 'game' ? { EULA: 'TRUE' } : {},
+        env_vars: type === 'game' ? { EULA: 'TRUE', UID: '1000', GID: '10001' } : {},
         ports: type === 'game' ? [{ container: 25565, host: 25565, protocol: 'tcp' }] : [],
         cpu_limit_pct: 200,
         ram_limit_mb: 2048,
