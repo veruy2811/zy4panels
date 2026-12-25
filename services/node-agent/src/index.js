@@ -48,7 +48,12 @@ function startAgentServer() {
     const url = new URL(req.url, `http://localhost:${PORT}`);
 
     if (url.pathname === '/health' && req.method === 'GET') {
-      return sendJson(res, 200, { status: 'ok', node_id: NODE_ID, version: AGENT_VERSION });
+      try {
+        await docker.ping();
+        return sendJson(res, 200, { status: 'ok', docker: 'connected', node_id: NODE_ID, version: AGENT_VERSION });
+      } catch (error) {
+        return sendJson(res, 503, { status: 'degraded', docker: 'unavailable', node_id: NODE_ID, version: AGENT_VERSION, error: error.message });
+      }
     }
 
     let body;
