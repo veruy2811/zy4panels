@@ -50,6 +50,16 @@ function enforceQuota(rootDir, additionalBytes, quotaBytes) {
   return { allowed: true, used_bytes: used, remaining_bytes: quotaBytes - used - Number(additionalBytes || 0) };
 }
 
+function existingRegularFileSize(target) {
+  try {
+    const stat = fs.lstatSync(target);
+    return stat.isFile() ? stat.size : 0;
+  } catch (error) {
+    if (error.code === 'ENOENT') return 0;
+    throw error;
+  }
+}
+
 function readTextFile(rootDir, relPath, maxBytes = 2 * 1024 * 1024) {
   const target = resolveSafePath(rootDir, relPath);
   const stat = fs.statSync(target);
@@ -62,7 +72,7 @@ function readTextFile(rootDir, relPath, maxBytes = 2 * 1024 * 1024) {
 function writeTextFile(rootDir, relPath, content, quotaBytes = 0) {
   const target = resolveSafePath(rootDir, relPath);
   const bytes = Buffer.byteLength(String(content), 'utf8');
-  if (quotaBytes > 0) enforceQuota(rootDir, bytes, quotaBytes);
+  if (quotaBytes > 0) enforceQuota(rootDir, bytes - existingRegularFileSize(target), quotaBytes);
   fs.mkdirSync(path.dirname(target), { recursive: true });
   fs.writeFileSync(target, String(content), 'utf8');
   return { path: relPath, size_bytes: bytes };
@@ -71,7 +81,7 @@ function writeTextFile(rootDir, relPath, content, quotaBytes = 0) {
 function writeBase64Upload(rootDir, relPath, base64Data, quotaBytes = 0) {
   const target = resolveSafePath(rootDir, relPath);
   const buf = Buffer.from(String(base64Data || ''), 'base64');
-  if (quotaBytes > 0) enforceQuota(rootDir, buf.length, quotaBytes);
+  if (quotaBytes > 0) enforceQuota(rootDir, buf.length - existingRegularFileSize(target), quotaBytes);
   fs.mkdirSync(path.dirname(target), { recursive: true });
   fs.writeFileSync(target, buf);
   return { path: relPath, size_bytes: buf.length };

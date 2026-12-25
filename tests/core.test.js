@@ -11,6 +11,7 @@ const scheduler = require('../services/scheduler/src');
 const billing = require('../services/billing/src');
 const { buildContainerSpec } = require('../services/node-agent/src/docker');
 const { buildDomainXml } = require('../services/node-agent/src/kvm');
+const fileManager = require('../services/node-agent/src/file-manager');
 
 test('safe paths reject traversal, null bytes, and symlink escapes', (t) => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'zy4-safe-root-'));
@@ -68,6 +69,14 @@ test('rate limiter bounds memory by evicting least-recently-used client buckets'
   for (let i = 0; i < 150; i += 1) limiter.check('client-' + i, 10);
   assert.ok(limiter.buckets.size <= 100);
   assert.equal(limiter.check('client-149', 11).allowed, true);
+});
+
+test('File Manager quota allows replacing a file without double-counting old bytes', (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'zy4-quota-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  fileManager.writeTextFile(root, 'config.txt', '12345678', 8);
+  assert.deepEqual(fileManager.writeTextFile(root, 'config.txt', 'abcdefgh', 8), { path: 'config.txt', size_bytes: 8 });
+  assert.throws(() => fileManager.writeTextFile(root, 'config.txt', '123456789', 8), { code: 'STORAGE_QUOTA_EXCEEDED' });
 });
 
 test('Docker spec enforces resource limits and builds port mappings', () => {
