@@ -33,6 +33,7 @@ mkdir -p "$INSTALL_DIR" "$DATA_DIR/volumes" "$DATA_DIR/backups"
 if [[ "$REPO_ROOT" != "$INSTALL_DIR" ]]; then
   cp -a "$REPO_ROOT/." "$INSTALL_DIR/"
 fi
+chown -R 10001:10001 "$DATA_DIR"
 chmod 750 "$DATA_DIR" "$DATA_DIR/volumes" "$DATA_DIR/backups"
 
 echo "[4/7] Creating environment and unique secrets..."
@@ -74,29 +75,32 @@ echo "[6/7] Building and starting ZY4 Nexus..."
 docker compose up -d --build
 
 echo "[7/7] Waiting for API and web services..."
+api_ready=0
+web_ready=0
 for attempt in $(seq 1 60); do
-  if curl -fsS http://127.0.0.1/api/v1/health >/tmp/zy4-api-health.json 2>/dev/null     && curl -fsS http://127.0.0.1/ >/dev/null 2>&1; then
-    break
-  fi
+  if curl -fsS http://127.0.0.1/api/v1/health >/dev/null 2>&1; then api_ready=1; fi
+  if curl -fsS http://127.0.0.1/ >/dev/null 2>&1; then web_ready=1; fi
+  [[ "$api_ready" -eq 1 && "$web_ready" -eq 1 ]] && break
   sleep 5
 done
-curl -fsS http://127.0.0.1/api/v1/health >/dev/null || {
+if [[ "$api_ready" -ne 1 || "$web_ready" -ne 1 ]]; then
   docker compose ps
   docker compose logs --tail=100 api web nginx
-  fail "API health check failed. See logs above."
-}
+  fail "API or web health check failed. Review the logs above."
+fi
 
 PUBLIC_IP="$(curl -4fsS --max-time 5 https://api.ipify.org 2>/dev/null || true)"
 echo
 echo "=============================================================="
-echo " ZY4 Nexus containers are started."
+echo " ZY4 Nexus evaluation stack is running."
 echo " URL: http://${PUBLIC_IP:-SERVER-IP}/"
 echo " Install directory: $INSTALL_DIR"
-echo " Logs: cd $INSTALL_DIR && docker compose logs -f"
 echo " Status: cd $INSTALL_DIR && docker compose ps"
+echo " Logs:   cd $INSTALL_DIR && docker compose logs -f"
+echo " Stop:   cd $INSTALL_DIR && docker compose down"
 echo "=============================================================="
 echo "IMPORTANT: Evaluation build only. API application data is memory-only."
 echo "Do not expose this host to customers or store real customer data."
-echo "TLS is not configured by this quick installer; configure HTTPS before public use."
-echo "The first registered account becomes superadmin (use the API registration endpoint)."
+echo "TLS is not configured; configure HTTPS before public use."
+echo "Open the URL and choose Register. The first registered user becomes superadmin."
 echo

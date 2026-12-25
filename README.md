@@ -1,50 +1,41 @@
-# ZY4 Nexus — Next-Generation Unified Hosting Control Platform
+# ZY4 Nexus — Unified Hosting Control Platform
 
-ZY4 Nexus is an original, modular, dark-first hosting control platform designed to manage **game servers, Linux containers, Windows workloads, KVM/libvirt virtual machines, multi-node clusters, automation workflows, and customer billing** from one unified control plane.
+ZY4 Nexus is a modular hosting control-plane project for game-server containers, Linux workloads, Windows guests through KVM/libvirt, node monitoring, automation, storage, and billing workflows.
 
-## Architecture Overview
+## Ubuntu Server 24.04 quick evaluation
 
-```text
-zy4-nexus/
-├── apps/
-│   ├── web/              # Next.js 14 + TypeScript + Tailwind CSS (dark-first UI)
-│   └── api/              # REST API, HMAC agent gateway, RBAC, rate limiter
-├── services/
-│   ├── node-agent/       # Dedicated daemon: telemetry, Docker socket, KVM XML/virsh, safe FS
-│   ├── scheduler/        # Smart Resource Scheduler + OLS Capacity Exhaustion Forecasting
-│   ├── automation/       # Event-based Custom Automation Engine
-│   └── billing/          # Metering, coupons, invoices, overdue suspension, payment interface
-├── packages/
-│   ├── database/         # PostgreSQL 16 schema migration (001_initial_schema.sql) + seed
-│   ├── shared/           # Security (HMAC, AES-256-GCM, TOTP, path guard, RBAC, validation)
-│   └── sdk/              # Typed REST client SDK
-├── infrastructure/
-│   ├── docker/           # Hardened Dockerfiles (API, Web, Node Agent)
-│   ├── nginx/            # TLS 1.3 reverse proxy + WebSocket upgrade config
-│   ├── systemd/          # Systemd unit for Node Agent
-│   └── scripts/          # Ubuntu 22.04/24.04 installer, agent enrollment, backup, upgrade
-├── templates/games/      # 10 game server templates (MC Java/Bedrock, FiveM, CS2, Rust, etc.)
-├── docs/                 # Installation, Security, Known Limitations, OpenAPI 3.1 spec
-└── tests/                # Runnable Node.js built-in test suite
-```
-
-## Development Evaluation Only (Ubuntu Server 22.04 / 24.04)
+Clone the repository and run the installer:
 
 ```bash
+git clone https://github.com/veruy2811/zy4panels.git
+cd zy4panels
 sudo bash infrastructure/scripts/install.sh
-sudo nano /opt/zy4-nexus/.env
-cd /opt/zy4-nexus && sudo docker compose up -d --build
-sudo docker compose exec api node packages/database/src/seed.js
 ```
 
-**Important:** this is currently a development evaluation build, not a production hosting panel. The API stores application state in memory; a PostgreSQL connection check does not persist API data. The API now refuses to start with `NODE_ENV=production` until a real PostgreSQL repository adapter is implemented. Do not expose this build to customers or use it for real hosting workloads.
+The installer installs Docker Engine and Compose, creates private secrets, prepares persistent host directories, builds the containers, starts the stack, and waits for the API and web health checks.
 
-See `docs/PRODUCTION_READINESS.md` for the release blockers and acceptance checklist.
+Open `http://SERVER-IP/` and register the first account. The first registered account receives the superadmin role.
 
-## Running Tests Locally
+Useful commands:
 
 ```bash
-node --test tests/*.test.js
+cd /opt/zy4-nexus
+docker compose ps
+docker compose logs -f
+docker compose restart
+docker compose down
 ```
 
-See `docs/INSTALLATION.md`, `docs/SECURITY.md`, and `docs/KNOWN_LIMITATIONS.md` for full deployment and honest capability notes.
+## Important status
+
+This installer currently deploys an **evaluation build**, not a production hosting panel. API application entities are still stored in process memory; PostgreSQL is not yet the API's persistence layer. API data can be lost on restart. Do not expose this build to customers or store real customer data. The quick installer uses HTTP only; configure TLS before public use.
+
+Payment gateway credentials, SMTP, object storage, and KVM hardware support require additional configuration. See `docs/PRODUCTION_READINESS.md` and `docs/KNOWN_LIMITATIONS.md`.
+
+## Development checks
+
+```bash
+npm install --no-audit --no-fund
+npm run test:verify
+npm test
+```

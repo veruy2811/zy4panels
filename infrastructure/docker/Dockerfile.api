@@ -1,7 +1,6 @@
 FROM node:20-bookworm-slim
 WORKDIR /app
 
-# Install the API and its local workspace dependencies from the monorepo.
 COPY . .
 RUN npm install --omit=dev --no-audit --no-fund \
     --workspace=@zy4/api \
@@ -11,9 +10,10 @@ RUN npm install --omit=dev --no-audit --no-fund \
     --workspace=@zy4/billing \
     --include-workspace-root
 
-RUN addgroup --system zy4 && adduser --system --ingroup zy4 zy4 \
+RUN addgroup --system --gid 10001 zy4 \
+    && adduser --system --uid 10001 --ingroup zy4 zy4 \
     && chown -R zy4:zy4 /app
-USER zy4
+USER 10001:10001
 
 ENV NODE_ENV=production
 EXPOSE 4000
