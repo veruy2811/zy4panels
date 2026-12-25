@@ -36,9 +36,20 @@ function resolveSafePath(rootDir, userPath) {
   if (typeof rootDir !== 'string' || !rootDir.trim()) throw new Error('Root directory must be a non-empty string');
   const input = String(userPath ?? '');
   if (input.includes(String.fromCharCode(0))) throw new Error('Invalid null byte in path');
-  const requestedRoot = path.resolve(rootDir);
-  fs.mkdirSync(requestedRoot, { recursive: true });
-  const root = fs.realpathSync(requestedRoot);
+  let requestedRoot = path.resolve(rootDir);
+  const missingRootParts = [];
+  let canonicalParent;
+  while (true) {
+    try { canonicalParent = fs.realpathSync(requestedRoot); break; }
+    catch (error) {
+      if (error.code !== 'ENOENT') throw error;
+      const parent = path.dirname(requestedRoot);
+      if (parent === requestedRoot) throw error;
+      missingRootParts.unshift(path.basename(requestedRoot));
+      requestedRoot = parent;
+    }
+  }
+  const root = path.join(canonicalParent, ...missingRootParts);
   const relativeInput = input.replace(/^[/\\\\]+/, '');
   const candidate = path.resolve(root, relativeInput);
   if (candidate !== root && !candidate.startsWith(root + path.sep)) throw new Error('Path traversal attempt blocked');
