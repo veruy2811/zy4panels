@@ -3,7 +3,16 @@
 const crypto = require('node:crypto');
 const { hashToken, safeEqual } = require('../../../packages/shared/src/security');
 
-const ACCESS_SECRET = () => process.env.JWT_ACCESS_SECRET || crypto.createHash('sha256').update('zy4-dev-ephemeral-secret').digest('hex');
+function accessSecret() {
+  const configured = process.env.JWT_ACCESS_SECRET;
+  if (process.env.NODE_ENV === 'production') {
+    if (!configured || !/^[a-f0-9]{64}$/i.test(configured)) {
+      throw new Error('JWT_ACCESS_SECRET must be configured as exactly 64 hexadecimal characters in production');
+    }
+    return Buffer.from(configured, 'hex');
+  }
+  return configured || crypto.createHash('sha256').update('zy4-dev-ephemeral-secret').digest();
+}
 
 async function hashPassword(password) {
   try {
@@ -49,7 +58,7 @@ function signAccessToken(payload, ttlSeconds = 3600) {
   const header = base64UrlEncode({ alg: 'HS256', typ: 'JWT' });
   const now = Math.floor(Date.now() / 1000);
   const body = base64UrlEncode({ ...payload, iat: now, exp: now + ttlSeconds });
-  const sig = crypto.createHmac('sha256', ACCESS_SECRET()).update(`${header}.${body}`).digest('base64url');
+  const sig = crypto.createHmac('sha256', accessSecret()).update(`${header}.${body}`).digest('base64url');
   return `${header}.${body}.${sig}`;
 }
 
@@ -58,7 +67,7 @@ function verifyAccessToken(token) {
   const parts = token.split('.');
   if (parts.length !== 3) return null;
   const [header, body, sig] = parts;
-  const expected = crypto.createHmac('sha256', ACCESS_SECRET()).update(`${header}.${body}`).digest('base64url');
+  const expected = crypto.createHmac('sha256', accessSecret()).update(`${header}.${body}`).digest('base64url');
   if (!safeEqual(sig, expected)) return null;
   try {
     const payload = JSON.parse(Buffer.from(body, 'base64url').toString('utf8'));
@@ -73,7 +82,7 @@ function extractBearerToken(req) {
   const auth = req.headers.authorization || '';
   if (auth.startsWith('Bearer ')) return auth.slice(7).trim();
   const cookie = req.headers.cookie || '';
-  const match = cookie.match(/(?:^|;\s*)zy4_token=([^;]+)/);
+  const match = cookie.match(/(?:^|;\\s*)zy4_token=([^;]+)/);
   return match ? decodeURIComponent(match[1]) : null;
 }
 
