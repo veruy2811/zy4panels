@@ -31,4 +31,9 @@ jobs:
             node --check "$file"
           done < <(find apps services packages tests -type f -name '*.js' -print0)
       - name: Check installer syntax
-        run: bash -n infrastructure/scripts/install.sh
+        run: bash -n install.sh infrastructure/scripts/install.sh
+      - name: Validate Docker Compose configuration
+        run: |
+          cp .env.example .env
+          docker compose config --quiet
+          rm -f .env
