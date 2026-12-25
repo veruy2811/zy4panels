@@ -456,7 +456,7 @@ function createHttpServer({ store = createMemoryStore(), db = null, dataRoot = D
               cmd: srv.startup_command ? ['/bin/sh', '-lc', srv.startup_command] : [],
               cpuLimitPct: srv.cpu_limit_pct,
               ramLimitMb: srv.ram_limit_mb,
-              volumeHostPath: path.join('/var/lib/zy4-nexus/volumes', srv.id),
+              volumeHostPath: path.join(dataRoot, srv.id),
               ports: Array.isArray(body.ports) ? body.ports : [],
             });
             srv.container_id = created.Id || created.id;

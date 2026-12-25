@@ -1,6 +1,8 @@
 'use strict';
 
 const http = require('node:http');
+const fs = require('node:fs');
+const path = require('node:path');
 const { verifyAgentSignature, signAgentPayload, sanitizeIdentifier } = require('../../../packages/shared/src/security');
 const { collectHostTelemetry } = require('./telemetry');
 const { DockerClient, buildContainerSpec } = require('./docker');
@@ -70,6 +72,15 @@ function startAgentServer() {
       }
       if (url.pathname === '/v1/docker/containers' && req.method === 'POST') {
         if (!body.json.image) return sendJson(res, 400, { error: 'Docker image is required' });
+        if (body.json.volumeHostPath) {
+          const volumeRoot = path.resolve(DATA_ROOT);
+          const volumePath = path.resolve(String(body.json.volumeHostPath));
+          if (!volumePath.startsWith(`${volumeRoot}${path.sep}`)) {
+            return sendJson(res, 400, { error: 'Container volume path is outside the node data root' });
+          }
+          fs.mkdirSync(volumePath, { recursive: true });
+          fs.chownSync(volumePath, 1000, 1000);
+        }
         await docker.pullImage(body.json.image);
         const spec = buildContainerSpec(body.json);
         const created = await docker.createContainer(spec);

@@ -71,7 +71,7 @@ export default function HomePage() {
             </p>
           )}
           {!loading && health && (
-            <div className="mt-3 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            <div className="mt-3 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-5">
               <div className="rounded-xl border border-slate-800 bg-obsidian-800/60 p-4">
                 <p className="text-xs text-slate-400">API Status</p>
                 <p className="mt-1 font-mono text-lg font-semibold text-nexus-emerald">{health.status.toUpperCase()}</p>
@@ -81,9 +81,15 @@ export default function HomePage() {
                 <p className="mt-1 font-mono text-lg font-semibold text-white">{health.version}</p>
               </div>
               <div className="rounded-xl border border-slate-800 bg-obsidian-800/60 p-4">
-                <p className="text-xs text-slate-400">PostgreSQL</p>
+                <p className="text-xs text-slate-400">PostgreSQL Connection</p>
                 <p className="mt-1 font-mono text-lg font-semibold text-nexus-cyan">
                   {health.database_connected ? 'CONNECTED' : 'DISCONNECTED'}
+                </p>
+              </div>
+              <div className="rounded-xl border border-slate-800 bg-obsidian-800/60 p-4">
+                <p className="text-xs text-slate-400">Application Data Store</p>
+                <p className="mt-1 font-mono text-lg font-semibold text-nexus-amber">
+                  {health.database_used_for_application_state ? 'POSTGRESQL' : 'MEMORY ONLY'}
                 </p>
               </div>
               <div className="rounded-xl border border-slate-800 bg-obsidian-800/60 p-4">
