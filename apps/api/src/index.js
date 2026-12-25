@@ -10,6 +10,7 @@ const {
   validateCreateServerInput,
   validateEmail,
   verifyAgentSignature,
+  signAgentPayload,
   verifyTotp,
   RateLimiter,
   generateApiKey,
@@ -70,6 +71,29 @@ function readJson(req) {
     });
     req.on('error', reject);
   });
+}
+
+
+async function callNodeAgent(node, route, payload = {}) {
+  const baseUrl = String(node?.agent_url || process.env.NODE_AGENT_URL || (node?.fqdn ? `http://${node.fqdn}:${node.agent_port || 8080}` : '')).replace(/\\/$/, '');
+  const secret = process.env.AGENT_HMAC_SECRET || '';
+  if (!baseUrl || !secret) throw new Error('Node agent URL or HMAC secret is not configured');
+  const body = JSON.stringify(payload);
+  const timestamp = String(Date.now());
+  const signature = signAgentPayload(secret, timestamp, body);
+  const response = await fetch(`${baseUrl}${route}`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'x-zy4-timestamp': timestamp,
+      'x-zy4-signature': signature,
+    },
+    body,
+    signal: AbortSignal.timeout(60_000),
+  });
+  const result = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(result.error || `Node agent request failed (${response.status})`);
+  return result;
 }
 
 function createHttpServer({ store = createMemoryStore(), db = null, dataRoot = DATA_ROOT } = {}) {
@@ -337,6 +361,7 @@ function createHttpServer({ store = createMemoryStore(), db = null, dataRoot = D
           fqdn: body.fqdn,
           ip_address: body.ip_address || '127.0.0.1',
           agent_port: Number(body.agent_port || 8080),
+          agent_url: body.agent_url || process.env.NODE_AGENT_URL || null,
           status: body.status || 'online',
           maintenance_mode: false,
           supports_docker: body.supports_docker !== false,
@@ -414,8 +439,36 @@ function createHttpServer({ store = createMemoryStore(), db = null, dataRoot = D
           iso_image: body.iso_image || null,
           created_at: new Date().toISOString(),
         };
-        store.servers.set(srv.id, srv);
+        const node = store.nodes.get(nodeId);
+        if (!node) return sendJson(res, 409, { error: 'Selected node does not exist in the control plane' });
+        const template = store.templates.find((item) => item.slug === srv.template_slug);
+        const image = srv.docker_image || template?.docker_image;
+        if (srv.workload_type !== 'vm' && !image) {
+          return sendJson(res, 400, { error: 'A valid Docker image is required for container workloads' });
+        }
         fs.mkdirSync(path.join(dataRoot, srv.id), { recursive: true });
+        try {
+          if (srv.workload_type !== 'vm') {
+            const created = await callNodeAgent(node, '/v1/docker/containers', {
+              name: srv.external_id,
+              image,
+              env: Object.entries(srv.env_vars).map(([key, value]) => `${key}=${String(value)}`),
+              cmd: srv.startup_command ? ['/bin/sh', '-lc', srv.startup_command] : [],
+              cpuLimitPct: srv.cpu_limit_pct,
+              ramLimitMb: srv.ram_limit_mb,
+              volumeHostPath: path.join('/var/lib/zy4-nexus/volumes', srv.id),
+              ports: Array.isArray(body.ports) ? body.ports : [],
+            });
+            srv.container_id = created.Id || created.id;
+            srv.status = 'running';
+          } else {
+            return sendJson(res, 501, { error: 'VM creation requires the KVM provisioning workflow, which is not yet exposed by this API' });
+          }
+        } catch (err) {
+          fs.rmSync(path.join(dataRoot, srv.id), { recursive: true, force: true });
+          return sendJson(res, 502, { error: `Node provisioning failed: ${err.message}` });
+        }
+        store.servers.set(srv.id, srv);
         recordAudit(store, { actor: user, action: 'server.created', resource_type: 'server', resource_id: srv.id, ip: clientIp });
         pushNotification(store, { user_id: srv.owner_id, category: 'server', severity: 'success', title: 'Server Created', message: `${srv.name} (${srv.workload_type}) created.` });
         return sendJson(res, 201, { server: srv });
@@ -450,6 +503,14 @@ function createHttpServer({ store = createMemoryStore(), db = null, dataRoot = D
         }
         if (!subRoute && m === 'DELETE') {
           if (srv.owner_id !== user.id && !hasPermission(user.role, 'servers.delete')) return sendJson(res, 403, { error: 'Forbidden' });
+          if (liveSrv.container_id) {
+            const node = store.nodes.get(liveSrv.node_id);
+            try {
+              await callNodeAgent(node, `/v1/docker/power/${encodeURIComponent(liveSrv.container_id)}`, { action: 'remove' });
+            } catch (err) {
+              return sendJson(res, 502, { error: `Node container removal failed: ${err.message}` });
+            }
+          }
           store.servers.delete(serverId);
           fs.rmSync(path.join(dataRoot, serverId), { recursive: true, force: true });
           recordAudit(store, { actor: user, action: 'server.deleted', resource_type: 'server', resource_id: serverId, ip: clientIp });
@@ -461,6 +522,17 @@ function createHttpServer({ store = createMemoryStore(), db = null, dataRoot = D
           if (!actionMap[body.action]) return sendJson(res, 400, { error: 'Invalid power action' });
           if (['suspend', 'unsuspend'].includes(body.action) && !hasPermission(user.role, 'servers.suspend')) {
             return sendJson(res, 403, { error: 'Forbidden: admin only' });
+          }
+          if (['reinstall', 'suspend', 'unsuspend'].includes(body.action)) {
+            return sendJson(res, 501, { error: `Power action "${body.action}" is not implemented by the node agent yet` });
+          }
+          if (!liveSrv.container_id) return sendJson(res, 409, { error: 'This workload has no provisioned container on its node' });
+          const node = store.nodes.get(liveSrv.node_id);
+          const agentAction = { start: 'start', stop: 'stop', restart: 'restart', force_stop: 'kill' }[body.action];
+          try {
+            await callNodeAgent(node, `/v1/docker/power/${encodeURIComponent(liveSrv.container_id)}`, { action: agentAction });
+          } catch (err) {
+            return sendJson(res, 502, { error: `Node power operation failed: ${err.message}` });
           }
           liveSrv.status = actionMap[body.action];
           recordAudit(store, { actor: user, action: `server.${body.action}`, resource_type: 'server', resource_id: serverId, ip: clientIp });

@@ -69,8 +69,12 @@ function startAgentServer() {
         return sendJson(res, 200, { containers: await docker.listContainers(true) });
       }
       if (url.pathname === '/v1/docker/containers' && req.method === 'POST') {
+        if (!body.json.image) return sendJson(res, 400, { error: 'Docker image is required' });
+        await docker.pullImage(body.json.image);
         const spec = buildContainerSpec(body.json);
-        return sendJson(res, 201, await docker.createContainer(spec));
+        const created = await docker.createContainer(spec);
+        await docker.startContainer(created.Id);
+        return sendJson(res, 201, { ...created, started: true });
       }
       if (url.pathname === '/v1/docker/images' && req.method === 'GET') {
         return sendJson(res, 200, { images: await docker.listImages() });
