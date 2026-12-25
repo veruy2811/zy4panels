@@ -38,6 +38,7 @@ jobs:
         run: |
           cp .env.example .env
           docker compose config --quiet
+          docker compose -f docker-compose.yml -f docker-compose.kvm.yml config --quiet
       - name: Build Docker images
         run: |
           cp .env.example .env
