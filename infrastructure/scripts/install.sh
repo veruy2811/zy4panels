@@ -95,16 +95,18 @@ docker compose up -d --build
 echo "[7/7] Waiting for API and web services..."
 api_ready=0
 web_ready=0
+agent_ready=0
 for attempt in $(seq 1 60); do
   if curl -fsS http://127.0.0.1/api/v1/health >/dev/null 2>&1; then api_ready=1; fi
   if curl -fsS http://127.0.0.1/ >/dev/null 2>&1; then web_ready=1; fi
-  [[ "$api_ready" -eq 1 && "$web_ready" -eq 1 ]] && break
+  if curl -fsS "http://127.0.0.1:${AGENT_PORT:-8080}/health" >/dev/null 2>&1; then agent_ready=1; fi
+  [[ "$api_ready" -eq 1 && "$web_ready" -eq 1 && "$agent_ready" -eq 1 ]] && break
   sleep 5
 done
-if [[ "$api_ready" -ne 1 || "$web_ready" -ne 1 ]]; then
+if [[ "$api_ready" -ne 1 || "$web_ready" -ne 1 || "$agent_ready" -ne 1 ]]; then
   docker compose ps
-  docker compose logs --tail=100 api web nginx
-  fail "API or web health check failed. Review the logs above."
+  docker compose logs --tail=100 api web node-agent nginx
+  fail "API, web, or bundled node-agent health check failed. Review the logs above."
 fi
 
 PUBLIC_IP="$(curl -4fsS --max-time 5 https://api.ipify.org 2>/dev/null || true)"
