@@ -18,7 +18,7 @@ The installer installs Docker Engine and Compose, creates private secrets, prepa
 Open `http://SERVER-IP/` and register the first account. The first registered account receives the superadmin role.
 
 After signing in:
-1. Open **Nodes** and register the first node with slug `node-primary-01` (the bundled agent uses this ID by default). Set its FQDN to a label for the host, for example `node1.local`.
+1. Open **Nodes** and register the first node with slug `node-primary-01` (the bundled agent uses this ID by default). Leave Agent URL blank for the bundled agent, set an FQDN label such as `node1.local`, and enter the host's actual CPU, RAM, and disk capacity.
 2. Wait for the node agent heartbeat, then open **Infrastructure** and create a workload. Game Server defaults to the Minecraft container image and maps TCP port `25565`.
 3. Allow inbound TCP `80` for the panel and TCP `25565` if you want the default Minecraft server reachable. Configure HTTPS before exposing the panel publicly.
 
@@ -26,10 +26,10 @@ Useful commands:
 
 ```bash
 cd /opt/zy4-nexus
-docker compose ps
-docker compose logs -f
-docker compose restart
-docker compose down
+sudo docker compose ps
+sudo docker compose logs -f
+sudo docker compose restart
+sudo docker compose down
 ```
 
 ## Important status
