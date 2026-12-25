@@ -1,0 +1,14 @@
+# Optional KVM/libvirt host integration.
+# Apply only on a trusted Linux virtualization host with libvirt running:
+# docker compose -f docker-compose.yml -f docker-compose.kvm.yml up -d --build
+#
+# The libvirt system socket grants broad host virtualization control. Protect
+# this node and never expose the agent port directly to untrusted networks.
+services:
+  node-agent:
+    volumes:
+      - /var/run/libvirt/libvirt-sock:/var/run/libvirt/libvirt-sock
+    devices:
+      - /dev/kvm:/dev/kvm
+    environment:
+      LIBVIRT_URI: qemu:///system
