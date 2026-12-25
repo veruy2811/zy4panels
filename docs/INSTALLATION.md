@@ -1,5 +1,9 @@
 # ZY4 Nexus — Installation Guide (Ubuntu Server 22.04 / 24.04)
 
+## Important status notice
+
+This branch is for **private development evaluation only**. The API currently uses memory-only application storage; PostgreSQL is not yet the persistence layer for API requests. The API intentionally exits in `NODE_ENV=production`. Do not deploy this build for customers or important workloads. See `docs/PRODUCTION_READINESS.md`.
+
 ## Prerequisites
 - Fresh Ubuntu Server 22.04 LTS or 24.04 LTS (2+ vCPU, 4GB+ RAM, 30GB+ disk recommended)
 - Root or sudo access
@@ -26,6 +30,16 @@ The script installs Docker Engine (if missing), creates least-privilege director
    ```bash
    sudo docker compose exec api node packages/database/src/seed.js
    ```
+
+## Optional KVM integration
+
+On a trusted Linux virtualization host with libvirt and `/dev/kvm` available, use the optional Compose override:
+
+```bash
+sudo docker compose -f docker-compose.yml -f docker-compose.kvm.yml up -d --build
+```
+
+The override mounts the host libvirt system socket and `/dev/kvm` into the agent. This grants broad host virtualization control; do not enable it on an untrusted host or expose the agent port publicly.
 
 ## Enrolling Additional Nodes
 ```bash
