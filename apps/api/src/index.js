@@ -146,8 +146,10 @@ function createHttpServer({ store = createMemoryStore(), db = null, dataRoot = D
           status: 'ok',
           service: 'zy4-nexus-api',
           version: '1.1.0',
-          storage_driver: db ? 'postgresql' : store.driver,
+          storage_driver: store.driver,
+          persistence_mode: 'memory-only',
           database_connected: Boolean(db),
+          database_used_for_application_state: false,
           payment_provider: paymentProvider.name,
           timestamp: new Date().toISOString(),
         });
@@ -682,6 +684,18 @@ function createHttpServer({ store = createMemoryStore(), db = null, dataRoot = D
 }
 
 async function start() {
+  // The current route layer stores application entities in JavaScript Maps.
+  // A successful PostgreSQL connection is only a connectivity check; it does
+  // not make those Maps durable. Refuse production mode until a real
+  // PostgreSQL-backed repository adapter replaces the in-memory store.
+  if (process.env.NODE_ENV === 'production') {
+    throw new Error(
+      'Production startup blocked: API application state is still memory-only. ' +
+      'PostgreSQL connectivity alone does not provide persistence. Use NODE_ENV=development ' +
+      'for local evaluation only; do not expose this build to customers.'
+    );
+  }
+
   const store = createMemoryStore();
   let db = null;
   if (process.env.DATABASE_URL) {
@@ -689,15 +703,15 @@ async function start() {
       const { Pool } = require('pg');
       db = new Pool({ connectionString: process.env.DATABASE_URL });
       await db.query('SELECT 1');
-      console.log('[zy4-api] Connected to PostgreSQL.');
+      console.log('[zy4-api] PostgreSQL connectivity check passed (application state remains memory-only).');
     } catch (err) {
-      console.error(`[zy4-api] PostgreSQL connection failed: ${err.message}`);
+      console.error(`[zy4-api] PostgreSQL connectivity check failed: ${err.message}`);
       db = null;
     }
   }
   const server = createHttpServer({ store, db });
   server.listen(PORT, '0.0.0.0', () => {
-    console.log(`[zy4-api] ZY4 Nexus API v1.1.0 listening on :${PORT} (driver: ${db ? 'postgresql' : store.driver})`);
+    console.log(`[zy4-api] ZY4 Nexus API v1.1.0 listening on :${PORT} (storage: ${store.driver})`);
   });
 }
 
