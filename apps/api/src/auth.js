@@ -82,7 +82,7 @@ function extractBearerToken(req) {
   const auth = req.headers.authorization || '';
   if (auth.startsWith('Bearer ')) return auth.slice(7).trim();
   const cookie = req.headers.cookie || '';
-  const match = cookie.match(/(?:^|;\\s*)zy4_token=([^;]+)/);
+  const match = cookie.match(/(?:^|;\s*)zy4_token=([^;]+)/);
   return match ? decodeURIComponent(match[1]) : null;
 }
 
