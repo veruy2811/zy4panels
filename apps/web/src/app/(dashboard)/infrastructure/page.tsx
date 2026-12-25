@@ -45,6 +45,14 @@ export default function InfrastructurePage() {
     load();
   }
 
+  async function removeServer(id: string, serverName: string) {
+    if (!window.confirm(`Delete workload "${serverName}" and its container data?`)) return;
+    try {
+      await apiFetch(`/servers/${id}`, { method: 'DELETE' });
+      await load();
+    } catch (e: any) { setError(e.message); }
+  }
+
   return (
     <AppShell title="Unified Infrastructure" subtitle="Manage game servers, containers, Windows workloads, and KVM VMs in one view.">
       <form onSubmit={createServer} className="nexus-panel mb-6 flex flex-wrap gap-3 p-4">
@@ -83,6 +91,7 @@ export default function InfrastructurePage() {
               {['start', 'restart', 'stop', 'force_stop'].map((act) => (
                 <button key={act} onClick={() => power(s.id, act)} className="rounded-lg border border-slate-700 px-3 py-1 text-xs text-slate-200 hover:border-nexus-cyan">{act}</button>
               ))}
+              <button onClick={() => removeServer(s.id, s.name)} className="rounded-lg border border-nexus-rose/40 px-3 py-1 text-xs text-nexus-rose hover:border-nexus-rose">Delete</button>
             </div>
           </div>
         ))}
